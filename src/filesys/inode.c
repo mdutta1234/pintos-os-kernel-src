@@ -3,21 +3,28 @@
 #include <debug.h>
 #include <round.h>
 #include <string.h>
+#include "filesys/cache.h"
 #include "filesys/filesys.h"
 #include "filesys/free-map.h"
+#include "filesys/inode-map.h"
 #include "threads/malloc.h"
 
 /** Identifies an inode. */
 #define INODE_MAGIC 0x494e4f44
 
-/** On-disk inode.
+/** On-disk inode.  Files are indexed: INODE_DIRECT_CNT direct sectors,
+   one indirect and one doubly indirect sector (see inode-map.h).  A zero
+   sector number means "not allocated"; sectors 0 and 1 are reserved for
+   the free map and root directory, so 0 is never a data sector.
    Must be exactly BLOCK_SECTOR_SIZE bytes long. */
 struct inode_disk
   {
-    block_sector_t start;               /**< First data sector. */
+    block_sector_t direct[INODE_DIRECT_CNT];
+    block_sector_t indirect;            /**< Table of data sectors. */
+    block_sector_t double_indirect;     /**< Table of indirect tables. */
     off_t length;                       /**< File size in bytes. */
     unsigned magic;                     /**< Magic number. */
-    uint32_t unused[125];               /**< Not used. */
+    uint32_t is_dir;                    /**< Reserved for directories. */
   };
 
 /** Returns the number of sectors to allocate for an inode SIZE
@@ -39,6 +46,150 @@ struct inode
     struct inode_disk data;             /**< Inode content. */
   };
 
+/** Allocates one sector and fills it with zeros.  Returns 0 if the disk
+   is full. */
+static block_sector_t
+alloc_zeroed (void)
+{
+  static const uint8_t zeros[BLOCK_SECTOR_SIZE];
+  block_sector_t sector;
+
+  if (!free_map_allocate (1, &sector))
+    return 0;
+  cache_write (sector, zeros, 0, BLOCK_SECTOR_SIZE);
+  return sector;
+}
+
+/** Returns the sector number stored in slot SLOT of index sector TABLE.
+   If it is empty and CREATE, allocates a zeroed sector and records it.
+   Returns 0 if empty (or allocation failed). */
+static block_sector_t
+table_slot (block_sector_t table, unsigned slot, bool create)
+{
+  block_sector_t sector;
+
+  cache_read (table, &sector, slot * sizeof sector, sizeof sector);
+  if (sector == 0 && create)
+    {
+      sector = alloc_zeroed ();
+      if (sector != 0)
+        cache_write (table, &sector, slot * sizeof sector, sizeof sector);
+    }
+  return sector;
+}
+
+/** Returns the disk sector holding sector number IDX of the file
+   described by D, or 0 if there is none.  If CREATE, allocates any
+   missing data and index sectors (zero filled) and updates D. */
+static block_sector_t
+disk_sector (struct inode_disk *d, size_t idx, bool create)
+{
+  struct inode_map_pos pos;
+  block_sector_t sector;
+
+  if (!inode_map_locate (idx, &pos))
+    return 0;
+
+  switch (pos.kind)
+    {
+    case INODE_MAP_DIRECT:
+      if (d->direct[pos.a] == 0 && create)
+        d->direct[pos.a] = alloc_zeroed ();
+      return d->direct[pos.a];
+
+    case INODE_MAP_INDIRECT:
+      if (d->indirect == 0)
+        {
+          if (!create)
+            return 0;
+          d->indirect = alloc_zeroed ();
+          if (d->indirect == 0)
+            return 0;
+        }
+      return table_slot (d->indirect, pos.a, create);
+
+    case INODE_MAP_DOUBLE:
+      if (d->double_indirect == 0)
+        {
+          if (!create)
+            return 0;
+          d->double_indirect = alloc_zeroed ();
+          if (d->double_indirect == 0)
+            return 0;
+        }
+      sector = table_slot (d->double_indirect, pos.a, create);
+      if (sector == 0)
+        return 0;
+      return table_slot (sector, pos.b, create);
+    }
+  return 0;
+}
+
+/** Makes sure every sector needed for NEW_LENGTH bytes is allocated in D.
+   Does not change D->length.  Sectors allocated before a failure stay
+   recorded in D, so they are reused by a later attempt and freed with the
+   file.  Returns false if the file would be too large or the disk is full. */
+static bool
+grow_disk (struct inode_disk *d, off_t new_length)
+{
+  size_t i, first, last;
+
+  if (new_length < 0 || (long long) new_length > INODE_MAX_BYTES)
+    return false;
+  first = bytes_to_sectors (d->length);
+  last = bytes_to_sectors (new_length);
+  for (i = first; i < last; i++)
+    if (disk_sector (d, i, true) == 0)
+      return false;
+  return true;
+}
+
+/** Frees index sector TABLE and everything below it.  DEPTH 1: its slots
+   are data sectors.  DEPTH 2: its slots are depth 1 tables. */
+static void
+release_table (block_sector_t table, int depth)
+{
+  unsigned i;
+
+  for (i = 0; i < INODE_PTRS_PER_SECTOR; i++)
+    {
+      block_sector_t sector;
+      cache_read (table, &sector, i * sizeof sector, sizeof sector);
+      if (sector == 0)
+        continue;
+      if (depth == 2)
+        release_table (sector, 1);
+      else
+        free_map_release (sector, 1);
+    }
+  free_map_release (table, 1);
+}
+
+/** Frees every data and index sector recorded in D (not the inode's own
+   sector). */
+static void
+release_all (struct inode_disk *d)
+{
+  size_t i;
+
+  for (i = 0; i < INODE_DIRECT_CNT; i++)
+    if (d->direct[i] != 0)
+      {
+        free_map_release (d->direct[i], 1);
+        d->direct[i] = 0;
+      }
+  if (d->indirect != 0)
+    {
+      release_table (d->indirect, 1);
+      d->indirect = 0;
+    }
+  if (d->double_indirect != 0)
+    {
+      release_table (d->double_indirect, 2);
+      d->double_indirect = 0;
+    }
+}
+
 /** Returns the block device sector that contains byte offset POS
    within INODE.
    Returns -1 if INODE does not contain data for a byte at offset
@@ -46,11 +197,15 @@ struct inode
 static block_sector_t
 byte_to_sector (const struct inode *inode, off_t pos) 
 {
+  block_sector_t sector;
+
   ASSERT (inode != NULL);
-  if (pos < inode->data.length)
-    return inode->data.start + pos / BLOCK_SECTOR_SIZE;
-  else
+  if (pos < 0 || pos >= inode->data.length)
     return -1;
+  /* Reading never allocates, so the const cast is safe. */
+  sector = disk_sector ((struct inode_disk *) &inode->data,
+                        pos / BLOCK_SECTOR_SIZE, false);
+  return sector == 0 ? (block_sector_t) -1 : sector;
 }
 
 /** List of open inodes, so that opening a single inode twice
@@ -64,13 +219,13 @@ inode_init (void)
   list_init (&open_inodes);
 }
 
-/** Initializes an inode with LENGTH bytes of data and
+/** Initializes an inode with LENGTH bytes of zeroed data and
    writes the new inode to sector SECTOR on the file system
    device.
    Returns true if successful.
    Returns false if memory or disk allocation fails. */
-bool
-inode_create (block_sector_t sector, off_t length)
+static bool
+create_common (block_sector_t sector, off_t length, bool is_dir)
 {
   struct inode_disk *disk_inode = NULL;
   bool success = false;
@@ -84,25 +239,53 @@ inode_create (block_sector_t sector, off_t length)
   disk_inode = calloc (1, sizeof *disk_inode);
   if (disk_inode != NULL)
     {
-      size_t sectors = bytes_to_sectors (length);
-      disk_inode->length = length;
       disk_inode->magic = INODE_MAGIC;
-      if (free_map_allocate (sectors, &disk_inode->start)) 
+      disk_inode->is_dir = is_dir;
+      if (grow_disk (disk_inode, length))
         {
-          block_write (fs_device, sector, disk_inode);
-          if (sectors > 0) 
-            {
-              static char zeros[BLOCK_SECTOR_SIZE];
-              size_t i;
-              
-              for (i = 0; i < sectors; i++) 
-                block_write (fs_device, disk_inode->start + i, zeros);
-            }
-          success = true; 
-        } 
+          disk_inode->length = length;
+          cache_write (sector, disk_inode, 0, BLOCK_SECTOR_SIZE);
+          success = true;
+        }
+      else
+        release_all (disk_inode);
       free (disk_inode);
     }
   return success;
+}
+
+bool
+inode_create (block_sector_t sector, off_t length)
+{
+  return create_common (sector, length, false);
+}
+
+/** Like inode_create(), but the new inode is a directory. */
+bool
+inode_create_dir (block_sector_t sector, off_t length)
+{
+  return create_common (sector, length, true);
+}
+
+/** Returns true if INODE is a directory. */
+bool
+inode_is_dir (const struct inode *inode)
+{
+  return inode->data.is_dir != 0;
+}
+
+/** Returns true if INODE has been marked for deletion. */
+bool
+inode_is_removed (const struct inode *inode)
+{
+  return inode->removed;
+}
+
+/** Returns how many times INODE is currently open. */
+int
+inode_open_cnt (const struct inode *inode)
+{
+  return inode->open_cnt;
 }
 
 /** Reads an inode from SECTOR
@@ -137,7 +320,7 @@ inode_open (block_sector_t sector)
   inode->open_cnt = 1;
   inode->deny_write_cnt = 0;
   inode->removed = false;
-  block_read (fs_device, inode->sector, &inode->data);
+  cache_read (inode->sector, &inode->data, 0, BLOCK_SECTOR_SIZE);
   return inode;
 }
 
@@ -173,13 +356,14 @@ inode_close (struct inode *inode)
       /* Remove from inode list and release lock. */
       list_remove (&inode->elem);
  
-      /* Deallocate blocks if removed. */
       if (inode->removed) 
         {
+          /* Deallocate every block, then the inode's own sector. */
+          release_all (&inode->data);
           free_map_release (inode->sector, 1);
-          free_map_release (inode->data.start,
-                            bytes_to_sectors (inode->data.length)); 
         }
+      else
+        cache_write (inode->sector, &inode->data, 0, BLOCK_SECTOR_SIZE);
 
       free (inode); 
     }
@@ -202,7 +386,6 @@ inode_read_at (struct inode *inode, void *buffer_, off_t size, off_t offset)
 {
   uint8_t *buffer = buffer_;
   off_t bytes_read = 0;
-  uint8_t *bounce = NULL;
 
   while (size > 0) 
     {
@@ -217,53 +400,52 @@ inode_read_at (struct inode *inode, void *buffer_, off_t size, off_t offset)
 
       /* Number of bytes to actually copy out of this sector. */
       int chunk_size = size < min_left ? size : min_left;
-      if (chunk_size <= 0)
+      if (chunk_size <= 0 || sector_idx == (block_sector_t) -1)
         break;
 
-      if (sector_ofs == 0 && chunk_size == BLOCK_SECTOR_SIZE)
-        {
-          /* Read full sector directly into caller's buffer. */
-          block_read (fs_device, sector_idx, buffer + bytes_read);
-        }
-      else 
-        {
-          /* Read sector into bounce buffer, then partially copy
-             into caller's buffer. */
-          if (bounce == NULL) 
-            {
-              bounce = malloc (BLOCK_SECTOR_SIZE);
-              if (bounce == NULL)
-                break;
-            }
-          block_read (fs_device, sector_idx, bounce);
-          memcpy (buffer + bytes_read, bounce + sector_ofs, chunk_size);
-        }
+      cache_read (sector_idx, buffer + bytes_read, sector_ofs, chunk_size);
       
       /* Advance. */
       size -= chunk_size;
       offset += chunk_size;
       bytes_read += chunk_size;
     }
-  free (bounce);
 
   return bytes_read;
 }
 
 /** Writes SIZE bytes from BUFFER into INODE, starting at OFFSET.
    Returns the number of bytes actually written, which may be
-   less than SIZE if end of file is reached or an error occurs.
-   (Normally a write at end of file would extend the inode, but
-   growth is not yet implemented.) */
+   less than SIZE if the file reaches its maximum size or the disk
+   is full.  A write past the end of file extends the file; any gap
+   between the old end and OFFSET reads as zeros. */
 off_t
 inode_write_at (struct inode *inode, const void *buffer_, off_t size,
                 off_t offset) 
 {
   const uint8_t *buffer = buffer_;
   off_t bytes_written = 0;
-  uint8_t *bounce = NULL;
 
-  if (inode->deny_write_cnt)
+  if (inode->deny_write_cnt || size <= 0 || offset < 0)
     return 0;
+
+  /* A file cannot grow past its largest indexable size. */
+  if ((long long) offset >= INODE_MAX_BYTES)
+    return 0;
+  if ((long long) offset + size > INODE_MAX_BYTES)
+    size = (off_t) (INODE_MAX_BYTES - offset);
+
+  if (offset + size > inode->data.length)
+    {
+      bool grown = grow_disk (&inode->data, offset + size);
+      if (grown)
+        inode->data.length = offset + size;
+      /* Record the new length and any new index entries, even after a
+         partial failure, so the sectors are not forgotten. */
+      cache_write (inode->sector, &inode->data, 0, BLOCK_SECTOR_SIZE);
+      if (!grown)
+        return 0;
+    }
 
   while (size > 0) 
     {
@@ -278,41 +460,17 @@ inode_write_at (struct inode *inode, const void *buffer_, off_t size,
 
       /* Number of bytes to actually write into this sector. */
       int chunk_size = size < min_left ? size : min_left;
-      if (chunk_size <= 0)
+      if (chunk_size <= 0 || sector_idx == (block_sector_t) -1)
         break;
 
-      if (sector_ofs == 0 && chunk_size == BLOCK_SECTOR_SIZE)
-        {
-          /* Write full sector directly to disk. */
-          block_write (fs_device, sector_idx, buffer + bytes_written);
-        }
-      else 
-        {
-          /* We need a bounce buffer. */
-          if (bounce == NULL) 
-            {
-              bounce = malloc (BLOCK_SECTOR_SIZE);
-              if (bounce == NULL)
-                break;
-            }
-
-          /* If the sector contains data before or after the chunk
-             we're writing, then we need to read in the sector
-             first.  Otherwise we start with a sector of all zeros. */
-          if (sector_ofs > 0 || chunk_size < sector_left) 
-            block_read (fs_device, sector_idx, bounce);
-          else
-            memset (bounce, 0, BLOCK_SECTOR_SIZE);
-          memcpy (bounce + sector_ofs, buffer + bytes_written, chunk_size);
-          block_write (fs_device, sector_idx, bounce);
-        }
+      cache_write (sector_idx, buffer + bytes_written, sector_ofs,
+                   chunk_size);
 
       /* Advance. */
       size -= chunk_size;
       offset += chunk_size;
       bytes_written += chunk_size;
     }
-  free (bounce);
 
   return bytes_written;
 }

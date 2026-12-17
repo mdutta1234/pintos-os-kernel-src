@@ -28,7 +28,11 @@ enum
     SYS_MKDIR,                  /**< Create a directory. */
     SYS_READDIR,                /**< Reads a directory entry. */
     SYS_ISDIR,                  /**< Tests if a fd represents a directory. */
-    SYS_INUMBER                 /**< Returns the inode number for a fd. */
+    SYS_INUMBER,                /**< Returns the inode number for a fd. */
+
+    /* Extensions for benchmarking. */
+    SYS_NOP,                    /**< Does nothing; returns 0. */
+    SYS_INFO                    /**< Bit 0: SYSENTER fast path is enabled. */
   };
 
 #endif /**< lib/syscall-nr.h */

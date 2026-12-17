@@ -24,6 +24,19 @@ static int64_t ticks;
    Initialized by timer_calibrate(). */
 static unsigned loops_per_tick;
 
+/** A thread sleeping until tick WAKE_TICK. */
+struct sleeper
+  {
+    int64_t wake_tick;
+    struct semaphore sema;
+    struct list_elem elem;
+  };
+
+/** Sleepers, sorted by wake_tick (earliest first). */
+static struct list sleep_list;
+
+static bool sleeper_less (const struct list_elem *a,
+                          const struct list_elem *b, void *aux);
 static intr_handler_func timer_interrupt;
 static bool too_many_loops (unsigned loops);
 static void busy_wait (int64_t loops);
@@ -36,6 +49,7 @@ void
 timer_init (void) 
 {
   pit_configure_channel (0, 2, TIMER_FREQ);
+  list_init (&sleep_list);
   intr_register_ext (0x20, timer_interrupt, "8254 Timer");
 }
 
@@ -89,11 +103,29 @@ timer_elapsed (int64_t then)
 void
 timer_sleep (int64_t ticks) 
 {
-  int64_t start = timer_ticks ();
+  struct sleeper s;
+  enum intr_level old_level;
 
   ASSERT (intr_get_level () == INTR_ON);
-  while (timer_elapsed (start) < ticks) 
-    thread_yield ();
+  if (ticks <= 0)
+    return;
+
+  sema_init (&s.sema, 0);
+  old_level = intr_disable ();
+  s.wake_tick = timer_ticks () + ticks;
+  list_insert_ordered (&sleep_list, &s.elem, sleeper_less, NULL);
+  intr_set_level (old_level);
+
+  sema_down (&s.sema);
+}
+
+/** Returns true if sleeper A wakes before B. */
+static bool
+sleeper_less (const struct list_elem *a, const struct list_elem *b,
+              void *aux UNUSED)
+{
+  return list_entry (a, struct sleeper, elem)->wake_tick
+         < list_entry (b, struct sleeper, elem)->wake_tick;
 }
 
 /** Sleeps for approximately MS milliseconds.  Interrupts must be
@@ -171,6 +203,15 @@ static void
 timer_interrupt (struct intr_frame *args UNUSED)
 {
   ticks++;
+  while (!list_empty (&sleep_list))
+    {
+      struct sleeper *s = list_entry (list_front (&sleep_list),
+                                      struct sleeper, elem);
+      if (s->wake_tick > ticks)
+        break;
+      list_pop_front (&sleep_list);
+      sema_up (&s->sema);
+    }
   thread_tick ();
 }
 

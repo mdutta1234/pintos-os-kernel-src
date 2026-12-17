@@ -1,4 +1,5 @@
 #include "filesys/directory.h"
+#include <debug.h>
 #include <stdio.h>
 #include <string.h>
 #include <list.h>
@@ -24,9 +25,20 @@ struct dir_entry
 /** Creates a directory with space for ENTRY_CNT entries in the
    given SECTOR.  Returns true if successful, false on failure. */
 bool
-dir_create (block_sector_t sector, size_t entry_cnt)
+dir_create (block_sector_t sector, size_t entry_cnt, block_sector_t parent)
 {
-  return inode_create (sector, entry_cnt * sizeof (struct dir_entry));
+  struct dir *dir;
+  bool ok;
+
+  if (!inode_create_dir (sector, entry_cnt * sizeof (struct dir_entry)))
+    return false;
+  dir = dir_open (inode_open (sector));
+  if (dir == NULL)
+    return false;
+  /* Every directory holds real entries for itself and its parent. */
+  ok = dir_add (dir, ".", sector) && dir_add (dir, "..", parent);
+  dir_close (dir);
+  return ok;
 }
 
 /** Opens and returns the directory for the given INODE, of which
@@ -152,6 +164,10 @@ dir_add (struct dir *dir, const char *name, block_sector_t inode_sector)
   if (*name == '\0' || strlen (name) > NAME_MAX)
     return false;
 
+  /* A directory that has been removed accepts no new entries. */
+  if (inode_is_removed (dir->inode))
+    return false;
+
   /* Check that NAME is not in use. */
   if (lookup (dir, name, NULL, NULL))
     goto done;
@@ -178,6 +194,20 @@ dir_add (struct dir *dir, const char *name, block_sector_t inode_sector)
   return success;
 }
 
+/** Returns true if the directory INODE holds nothing but "." and "..". */
+static bool
+dir_is_empty (struct inode *inode)
+{
+  struct dir_entry e;
+  off_t ofs;
+
+  for (ofs = 0; inode_read_at (inode, &e, sizeof e, ofs) == sizeof e;
+       ofs += sizeof e)
+    if (e.in_use && strcmp (e.name, ".") && strcmp (e.name, ".."))
+      return false;
+  return true;
+}
+
 /** Removes any entry for NAME in DIR.
    Returns true if successful, false on failure,
    which occurs only if there is no file with the given NAME. */
@@ -192,6 +222,10 @@ dir_remove (struct dir *dir, const char *name)
   ASSERT (dir != NULL);
   ASSERT (name != NULL);
 
+  /* "." and ".." can never be removed. */
+  if (!strcmp (name, ".") || !strcmp (name, ".."))
+    goto done;
+
   /* Find directory entry. */
   if (!lookup (dir, name, &e, &ofs))
     goto done;
@@ -199,6 +233,13 @@ dir_remove (struct dir *dir, const char *name)
   /* Open inode. */
   inode = inode_open (e.inode_sector);
   if (inode == NULL)
+    goto done;
+
+  /* A directory may only be removed when it is empty and nobody else
+     (an open file descriptor, a process's working directory) has it
+     open; our own reference is the one counted here. */
+  if (inode_is_dir (inode)
+      && (inode_open_cnt (inode) > 1 || !dir_is_empty (inode)))
     goto done;
 
   /* Erase directory entry. */
@@ -226,7 +267,7 @@ dir_readdir (struct dir *dir, char name[NAME_MAX + 1])
   while (inode_read_at (dir->inode, &e, sizeof e, dir->pos) == sizeof e) 
     {
       dir->pos += sizeof e;
-      if (e.in_use)
+      if (e.in_use && strcmp (e.name, ".") && strcmp (e.name, ".."))
         {
           strlcpy (name, e.name, NAME_MAX + 1);
           return true;

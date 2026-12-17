@@ -11,6 +11,8 @@
 #include "threads/switch.h"
 #include "threads/synch.h"
 #include "threads/vaddr.h"
+#include "threads/fixed-point.h"
+#include "devices/timer.h"
 #ifdef USERPROG
 #include "userprog/process.h"
 #endif
@@ -53,6 +55,16 @@ static long long user_ticks;    /**< # of timer ticks in user programs. */
 /** Scheduling. */
 #define TIME_SLICE 4            /**< # of timer ticks to give each thread. */
 static unsigned thread_ticks;   /**< # of timer ticks since last yield. */
+
+/** MLFQS state. */
+static int64_t total_ticks;     /**< Ticks since boot, seen by the scheduler. */
+static fixed_t load_avg;        /**< System load average. */
+
+static bool priority_less (const struct list_elem *a,
+                           const struct list_elem *b, void *aux);
+static void mlfqs_update_priority (struct thread *t, void *aux);
+static void mlfqs_update_recent_cpu (struct thread *t, void *aux);
+static void mlfqs_update_load_avg (void);
 
 /** If false (default), use round-robin scheduler.
    If true, use multi-level feedback queue scheduler.
@@ -134,9 +146,136 @@ thread_tick (void)
   else
     kernel_ticks++;
 
+  total_ticks++;
+
+  if (thread_mlfqs)
+    {
+      if (t != idle_thread)
+        t->recent_cpu = fp_add_int (t->recent_cpu, 1);
+      if (total_ticks % TIMER_FREQ == 0)
+        {
+          /* Once a second: load average, then every thread's recent_cpu
+             and (since that changed) priority.  The decay coefficient is
+             the same for every thread, so compute it once; the 64-bit
+             division is slow, and this runs inside the timer interrupt. */
+          fixed_t twice, coef;
+
+          mlfqs_update_load_avg ();
+          twice = fp_mul_int (load_avg, 2);
+          coef = fp_div (twice, fp_add_int (twice, 1));
+          thread_foreach (mlfqs_update_recent_cpu, &coef);
+          thread_foreach (mlfqs_update_priority, NULL);
+          thread_check_preempt ();
+        }
+      else if (total_ticks % 4 == 0)
+        {
+          /* Between the per-second updates only the running thread's
+             recent_cpu changes, so only its priority needs recomputing.
+             Same result as recomputing every thread, at O(1) cost. */
+          mlfqs_update_priority (t, NULL);
+          thread_check_preempt ();
+        }
+    }
+
   /* Enforce preemption. */
   if (++thread_ticks >= TIME_SLICE)
     intr_yield_on_return ();
+}
+
+/** Returns true if A has lower priority than B. */
+static bool
+priority_less (const struct list_elem *a, const struct list_elem *b,
+               void *aux UNUSED)
+{
+  return list_entry (a, struct thread, elem)->priority
+         < list_entry (b, struct thread, elem)->priority;
+}
+
+/** Recomputes T's priority from its base priority and the threads
+   waiting on locks it holds.  Interrupts must be off. */
+void
+thread_refresh_priority (struct thread *t)
+{
+  struct list_elem *e;
+  int p = t->base_priority;
+
+  ASSERT (intr_get_level () == INTR_OFF);
+
+  for (e = list_begin (&t->locks); e != list_end (&t->locks);
+       e = list_next (e))
+    {
+      struct lock *l = list_entry (e, struct lock, elem);
+      if (!list_empty (&l->semaphore.waiters))
+        {
+          struct thread *w = list_entry (list_max (&l->semaphore.waiters,
+                                                   priority_less, NULL),
+                                         struct thread, elem);
+          if (w->priority > p)
+            p = w->priority;
+        }
+    }
+  t->priority = p;
+}
+
+/** Yields (or yields on interrupt return) if a ready thread has a
+   higher priority than the running thread. */
+void
+thread_check_preempt (void)
+{
+  enum intr_level old_level = intr_disable ();
+
+  if (!list_empty (&ready_list))
+    {
+      struct thread *top = list_entry (list_max (&ready_list, priority_less,
+                                                 NULL), struct thread, elem);
+      if (top->priority > thread_current ()->priority)
+        {
+          if (intr_context ())
+            intr_yield_on_return ();
+          else
+            thread_yield ();
+        }
+    }
+  intr_set_level (old_level);
+}
+
+/** MLFQS: priority = PRI_MAX - recent_cpu / 4 - nice * 2. */
+static void
+mlfqs_update_priority (struct thread *t, void *aux UNUSED)
+{
+  int p;
+
+  if (t == idle_thread)
+    return;
+  p = PRI_MAX - fp_to_int_trunc (fp_div_int (t->recent_cpu, 4)) - t->nice * 2;
+  if (p > PRI_MAX)
+    p = PRI_MAX;
+  if (p < PRI_MIN)
+    p = PRI_MIN;
+  t->priority = p;
+  t->base_priority = p;
+}
+
+/** MLFQS: recent_cpu = (2*load_avg)/(2*load_avg+1) * recent_cpu + nice.
+   AUX points to the precomputed coefficient (2*load_avg)/(2*load_avg+1). */
+static void
+mlfqs_update_recent_cpu (struct thread *t, void *aux)
+{
+  fixed_t coef = *(fixed_t *) aux;
+
+  if (t == idle_thread)
+    return;
+  t->recent_cpu = fp_add_int (fp_mul (coef, t->recent_cpu), t->nice);
+}
+
+/** MLFQS: load_avg = (59/60) * load_avg + (1/60) * ready_threads. */
+static void
+mlfqs_update_load_avg (void)
+{
+  int ready = list_size (&ready_list) + (thread_current () != idle_thread);
+
+  load_avg = fp_add (fp_mul (fp_div_int (fp_from_int (59), 60), load_avg),
+                     fp_mul_int (fp_div_int (fp_from_int (1), 60), ready));
 }
 
 /** Prints thread statistics. */
@@ -198,8 +337,16 @@ thread_create (const char *name, int priority,
   sf->eip = switch_entry;
   sf->ebp = 0;
 
+  if (thread_mlfqs)
+    {
+      t->nice = thread_current ()->nice;
+      t->recent_cpu = thread_current ()->recent_cpu;
+      mlfqs_update_priority (t, NULL);
+    }
+
   /* Add to run queue. */
   thread_unblock (t);
+  thread_check_preempt ();
 
   return tid;
 }
@@ -335,7 +482,16 @@ thread_foreach (thread_action_func *func, void *aux)
 void
 thread_set_priority (int new_priority) 
 {
-  thread_current ()->priority = new_priority;
+  enum intr_level old_level;
+
+  if (thread_mlfqs)
+    return;
+
+  old_level = intr_disable ();
+  thread_current ()->base_priority = new_priority;
+  thread_refresh_priority (thread_current ());
+  intr_set_level (old_level);
+  thread_check_preempt ();
 }
 
 /** Returns the current thread's priority. */
@@ -347,33 +503,35 @@ thread_get_priority (void)
 
 /** Sets the current thread's nice value to NICE. */
 void
-thread_set_nice (int nice UNUSED) 
+thread_set_nice (int nice) 
 {
-  /* Not yet implemented. */
+  enum intr_level old_level = intr_disable ();
+
+  thread_current ()->nice = nice;
+  mlfqs_update_priority (thread_current (), NULL);
+  intr_set_level (old_level);
+  thread_check_preempt ();
 }
 
 /** Returns the current thread's nice value. */
 int
 thread_get_nice (void) 
 {
-  /* Not yet implemented. */
-  return 0;
+  return thread_current ()->nice;
 }
 
 /** Returns 100 times the system load average. */
 int
 thread_get_load_avg (void) 
 {
-  /* Not yet implemented. */
-  return 0;
+  return fp_to_int_round (fp_mul_int (load_avg, 100));
 }
 
 /** Returns 100 times the current thread's recent_cpu value. */
 int
 thread_get_recent_cpu (void) 
 {
-  /* Not yet implemented. */
-  return 0;
+  return fp_to_int_round (fp_mul_int (thread_current ()->recent_cpu, 100));
 }
 
 /** Idle thread.  Executes when no other thread is ready to run.
@@ -462,6 +620,18 @@ init_thread (struct thread *t, const char *name, int priority)
   strlcpy (t->name, name, sizeof t->name);
   t->stack = (uint8_t *) t + PGSIZE;
   t->priority = priority;
+  t->base_priority = priority;
+  list_init (&t->locks);
+  t->waiting_lock = NULL;
+#ifdef USERPROG
+  list_init (&t->children);
+  list_init (&t->fds);
+  t->cwd = NULL;
+  t->next_fd = 2;
+  t->exit_code = -1;
+#endif
+  t->nice = 0;
+  t->recent_cpu = 0;
   t->magic = THREAD_MAGIC;
 
   old_level = intr_disable ();
@@ -493,7 +663,11 @@ next_thread_to_run (void)
   if (list_empty (&ready_list))
     return idle_thread;
   else
-    return list_entry (list_pop_front (&ready_list), struct thread, elem);
+    {
+      struct list_elem *e = list_max (&ready_list, priority_less, NULL);
+      list_remove (e);
+      return list_entry (e, struct thread, elem);
+    }
 }
 
 /** Completes a thread switch by activating the new thread's page

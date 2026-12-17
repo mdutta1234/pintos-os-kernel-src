@@ -1,0 +1,360 @@
+Copying ../examples/bench-syscall to scratch partition...
+qemu-system-i386 -device isa-debug-exit -drive format=raw,media=disk,index=0,file=/tmp/KzZM_Tl6OS.dsk -m 4 -net none -nographic -monitor null
+Pintos hda1
+Loading.............
+Kernel command line: -f -q extract run bench-syscall
+Pintos booting with 3,968 kB RAM...
+367 pages available in kernel pool.
+367 pages available in user pool.
+Calibrating timer...  157,081,600 loops/s.
+hda: 5,040 sectors (2 MB), model "QM00001", serial "QEMU HARDDISK"
+hda1: 217 sectors (108 kB), Pintos OS kernel (20)
+hda2: 4,096 sectors (2 MB), Pintos file system (21)
+hda3: 70 sectors (35 kB), Pintos scratch (22)
+filesys: using hda2
+scratch: using hda3
+Formatting file system...done.
+Boot complete.
+Hello from C++: 49
+Extracting ustar archive from scratch device into file system...
+Putting 'bench-syscall' into the file system...
+Erasing ustar archive...
+Executing 'bench-syscall':
+bench-syscall: 10000 samples, TSC ticks, warm-up 1000
+none      min 65  p50 75  p90 80  p99 89  p99.9 136  max 14372
+int0x30   min 1981  p50 2079  p90 2240  p99 2427  p99.9 26181  max 721424
+sysenter  min 1669  p50 1756  p90 1840  p99 2036  p99.9 5088  max 102486
+bench-syscall: exit(0)
+Execution of 'bench-syscall' complete.
+Timer: 71 ticks
+Thread: 33 idle ticks, 25 kernel ticks, 13 user ticks
+hda2 (filesys): 28 reads, 145 writes
+hda3 (scratch): 69 reads, 2 writes
+Console: 1155 characters output
+Keyboard: 0 keys pressed
+Exception: 0 page faults
+Powering off...
+Copying ../examples/bench-syscall to scratch partition...
+qemu-system-i386 -device isa-debug-exit -drive format=raw,media=disk,index=0,file=/tmp/X7WodGmrsF.dsk -m 4 -net none -nographic -monitor null
+Pintos hda1
+Loading.............
+Kernel command line: -f -q extract run bench-syscall
+Pintos booting with 3,968 kB RAM...
+367 pages available in kernel pool.
+367 pages available in user pool.
+Calibrating timer...  130,867,200 loops/s.
+hda: 5,040 sectors (2 MB), model "QM00001", serial "QEMU HARDDISK"
+hda1: 217 sectors (108 kB), Pintos OS kernel (20)
+hda2: 4,096 sectors (2 MB), Pintos file system (21)
+hda3: 70 sectors (35 kB), Pintos scratch (22)
+filesys: using hda2
+scratch: using hda3
+Formatting file system...done.
+Boot complete.
+Hello from C++: 49
+Extracting ustar archive from scratch device into file system...
+Putting 'bench-syscall' into the file system...
+Erasing ustar archive...
+Executing 'bench-syscall':
+bench-syscall: 10000 samples, TSC ticks, warm-up 1000
+none      min 65  p50 75  p90 80  p99 86  p99.9 136  max 28829
+int0x30   min 1963  p50 2142  p90 2918  p99 4774  p99.9 26393  max 2538942
+sysenter  min 1512  p50 1711  p90 1797  p99 3053  p99.9 28596  max 387913
+bench-syscall: exit(0)
+Execution of 'bench-syscall' complete.
+Timer: 73 ticks
+Thread: 33 idle ticks, 26 kernel ticks, 14 user ticks
+hda2 (filesys): 28 reads, 145 writes
+hda3 (scratch): 69 reads, 2 writes
+Console: 1157 characters output
+Keyboard: 0 keys pressed
+Exception: 0 page faults
+Powering off...
+Copying ../examples/bench-syscall to scratch partition...
+qemu-system-i386 -device isa-debug-exit -drive format=raw,media=disk,index=0,file=/tmp/a81vOisDZG.dsk -m 4 -net none -nographic -monitor null
+Pintos hda1
+Loading.............
+Kernel command line: -f -q extract run bench-syscall
+Pintos booting with 3,968 kB RAM...
+367 pages available in kernel pool.
+367 pages available in user pool.
+Calibrating timer...  209,510,400 loops/s.
+hda: 5,040 sectors (2 MB), model "QM00001", serial "QEMU HARDDISK"
+hda1: 217 sectors (108 kB), Pintos OS kernel (20)
+hda2: 4,096 sectors (2 MB), Pintos file system (21)
+hda3: 70 sectors (35 kB), Pintos scratch (22)
+filesys: using hda2
+scratch: using hda3
+Formatting file system...done.
+Boot complete.
+Hello from C++: 49
+Extracting ustar archive from scratch device into file system...
+Putting 'bench-syscall' into the file system...
+Erasing ustar archive...
+Executing 'bench-syscall':
+bench-syscall: 10000 samples, TSC ticks, warm-up 1000
+none      min 63  p50 75  p90 79  p99 86  p99.9 134  max 14650
+int0x30   min 1974  p50 2085  p90 2323  p99 4457  p99.9 28846  max 661239
+sysenter  min 1518  p50 1573  p90 1621  p99 1758  p99.9 4788  max 88722
+bench-syscall: exit(0)
+Execution of 'bench-syscall' complete.
+Timer: 72 ticks
+Thread: 32 idle ticks, 27 kernel ticks, 13 user ticks
+hda2 (filesys): 28 reads, 145 writes
+hda3 (scratch): 69 reads, 2 writes
+Console: 1154 characters output
+Keyboard: 0 keys pressed
+Exception: 0 page faults
+Powering off...
+Copying ../examples/bench-syscall to scratch partition...
+qemu-system-i386 -device isa-debug-exit -drive format=raw,media=disk,index=0,file=/tmp/yBWsZpwcb4.dsk -m 4 -net none -nographic -monitor null
+Pintos hda1
+Loading.............
+Kernel command line: -f -q extract run bench-syscall
+Pintos booting with 3,968 kB RAM...
+367 pages available in kernel pool.
+367 pages available in user pool.
+Calibrating timer...  157,081,600 loops/s.
+hda: 5,040 sectors (2 MB), model "QM00001", serial "QEMU HARDDISK"
+hda1: 217 sectors (108 kB), Pintos OS kernel (20)
+hda2: 4,096 sectors (2 MB), Pintos file system (21)
+hda3: 70 sectors (35 kB), Pintos scratch (22)
+filesys: using hda2
+scratch: using hda3
+Formatting file system...done.
+Boot complete.
+Hello from C++: 49
+Extracting ustar archive from scratch device into file system...
+Putting 'bench-syscall' into the file system...
+Erasing ustar archive...
+Executing 'bench-syscall':
+bench-syscall: 10000 samples, TSC ticks, warm-up 1000
+none      min 63  p50 73  p90 77  p99 86  p99.9 136  max 14669
+int0x30   min 1982  p50 2073  p90 2245  p99 3731  p99.9 16053  max 880105
+sysenter  min 1494  p50 1606  p90 1815  p99 2925  p99.9 19209  max 365605
+bench-syscall: exit(0)
+Execution of 'bench-syscall' complete.
+Timer: 73 ticks
+Thread: 34 idle ticks, 25 kernel ticks, 14 user ticks
+hda2 (filesys): 28 reads, 145 writes
+hda3 (scratch): 69 reads, 2 writes
+Console: 1156 characters output
+Keyboard: 0 keys pressed
+Exception: 0 page faults
+Powering off...
+Copying ../examples/bench-syscall to scratch partition...
+qemu-system-i386 -device isa-debug-exit -drive format=raw,media=disk,index=0,file=/tmp/zb6TAszcHC.dsk -m 4 -net none -nographic -monitor null
+Pintos hda1
+Loading.............
+Kernel command line: -f -q extract run bench-syscall
+Pintos booting with 3,968 kB RAM...
+367 pages available in kernel pool.
+367 pages available in user pool.
+Calibrating timer...  157,081,600 loops/s.
+hda: 5,040 sectors (2 MB), model "QM00001", serial "QEMU HARDDISK"
+hda1: 217 sectors (108 kB), Pintos OS kernel (20)
+hda2: 4,096 sectors (2 MB), Pintos file system (21)
+hda3: 70 sectors (35 kB), Pintos scratch (22)
+filesys: using hda2
+scratch: using hda3
+Formatting file system...done.
+Boot complete.
+Hello from C++: 49
+Extracting ustar archive from scratch device into file system...
+Putting 'bench-syscall' into the file system...
+Erasing ustar archive...
+Executing 'bench-syscall':
+bench-syscall: 10000 samples, TSC ticks, warm-up 1000
+none      min 63  p50 73  p90 77  p99 81  p99.9 116  max 14532
+int0x30   min 1974  p50 2307  p90 2407  p99 4160  p99.9 18404  max 2796631
+sysenter  min 1656  p50 1793  p90 1842  p99 1903  p99.9 5648  max 65186
+bench-syscall: exit(0)
+Execution of 'bench-syscall' complete.
+Timer: 72 ticks
+Thread: 34 idle ticks, 25 kernel ticks, 13 user ticks
+hda2 (filesys): 28 reads, 145 writes
+hda3 (scratch): 69 reads, 2 writes
+Console: 1155 characters output
+Keyboard: 0 keys pressed
+Exception: 0 page faults
+Powering off...
+Copying ../examples/bench-syscall to scratch partition...
+qemu-system-i386 -device isa-debug-exit -drive format=raw,media=disk,index=0,file=/tmp/3g2w0wF8Eo.dsk -m 4 -net none -nographic -monitor null
+Pintos hda1
+Loading.............
+Kernel command line: -f -q extract run bench-syscall
+Pintos booting with 3,968 kB RAM...
+367 pages available in kernel pool.
+367 pages available in user pool.
+Calibrating timer...  117,760,000 loops/s.
+hda: 5,040 sectors (2 MB), model "QM00001", serial "QEMU HARDDISK"
+hda1: 217 sectors (108 kB), Pintos OS kernel (20)
+hda2: 4,096 sectors (2 MB), Pintos file system (21)
+hda3: 70 sectors (35 kB), Pintos scratch (22)
+filesys: using hda2
+scratch: using hda3
+Formatting file system...done.
+Boot complete.
+Hello from C++: 49
+Extracting ustar archive from scratch device into file system...
+Putting 'bench-syscall' into the file system...
+Erasing ustar archive...
+Executing 'bench-syscall':
+bench-syscall: 10000 samples, TSC ticks, warm-up 1000
+none      min 63  p50 75  p90 79  p99 83  p99.9 128  max 26659
+int0x30   min 1965  p50 2064  p90 2268  p99 2413  p99.9 7536  max 618916
+sysenter  min 1518  p50 1604  p90 1666  p99 1825  p99.9 4870  max 73050
+bench-syscall: exit(0)
+Execution of 'bench-syscall' complete.
+Timer: 74 ticks
+Thread: 33 idle ticks, 28 kernel ticks, 13 user ticks
+hda2 (filesys): 28 reads, 145 writes
+hda3 (scratch): 69 reads, 2 writes
+Console: 1153 characters output
+Keyboard: 0 keys pressed
+Exception: 0 page faults
+Powering off...
+Copying ../examples/bench-syscall to scratch partition...
+qemu-system-i386 -device isa-debug-exit -drive format=raw,media=disk,index=0,file=/tmp/G8zbm_eIWU.dsk -m 4 -net none -nographic -monitor null
+Pintos hda1
+Loading.............
+Kernel command line: -f -q extract run bench-syscall
+Pintos booting with 3,968 kB RAM...
+367 pages available in kernel pool.
+367 pages available in user pool.
+Calibrating timer...  157,081,600 loops/s.
+hda: 5,040 sectors (2 MB), model "QM00001", serial "QEMU HARDDISK"
+hda1: 217 sectors (108 kB), Pintos OS kernel (20)
+hda2: 4,096 sectors (2 MB), Pintos file system (21)
+hda3: 70 sectors (35 kB), Pintos scratch (22)
+filesys: using hda2
+scratch: using hda3
+Formatting file system...done.
+Boot complete.
+Hello from C++: 49
+Extracting ustar archive from scratch device into file system...
+Putting 'bench-syscall' into the file system...
+Erasing ustar archive...
+Executing 'bench-syscall':
+bench-syscall: 10000 samples, TSC ticks, warm-up 1000
+none      min 65  p50 75  p90 79  p99 126  p99.9 254  max 60361
+int0x30   min 2154  p50 2256  p90 2359  p99 3416  p99.9 9139  max 472020
+sysenter  min 1494  p50 1701  p90 1799  p99 2036  p99.9 5284  max 215716
+bench-syscall: exit(0)
+Execution of 'bench-syscall' complete.
+Timer: 74 ticks
+Thread: 33 idle ticks, 26 kernel ticks, 15 user ticks
+hda2 (filesys): 28 reads, 145 writes
+hda3 (scratch): 69 reads, 2 writes
+Console: 1155 characters output
+Keyboard: 0 keys pressed
+Exception: 0 page faults
+Powering off...
+Copying ../examples/bench-syscall to scratch partition...
+qemu-system-i386 -device isa-debug-exit -drive format=raw,media=disk,index=0,file=/tmp/PnsZ_TC8fE.dsk -m 4 -net none -nographic -monitor null
+Pintos hda1
+Loading.............
+Kernel command line: -f -q extract run bench-syscall
+Pintos booting with 3,968 kB RAM...
+367 pages available in kernel pool.
+367 pages available in user pool.
+Calibrating timer...  157,081,600 loops/s.
+hda: 5,040 sectors (2 MB), model "QM00001", serial "QEMU HARDDISK"
+hda1: 217 sectors (108 kB), Pintos OS kernel (20)
+hda2: 4,096 sectors (2 MB), Pintos file system (21)
+hda3: 70 sectors (35 kB), Pintos scratch (22)
+filesys: using hda2
+scratch: using hda3
+Formatting file system...done.
+Boot complete.
+Hello from C++: 49
+Extracting ustar archive from scratch device into file system...
+Putting 'bench-syscall' into the file system...
+Erasing ustar archive...
+Executing 'bench-syscall':
+bench-syscall: 10000 samples, TSC ticks, warm-up 1000
+none      min 63  p50 76  p90 81  p99 87  p99.9 185  max 27533
+int0x30   min 1981  p50 2270  p90 2406  p99 5006  p99.9 25878  max 900727
+sysenter  min 1506  p50 1713  p90 1766  p99 3207  p99.9 5191  max 144993
+bench-syscall: exit(0)
+Execution of 'bench-syscall' complete.
+Timer: 71 ticks
+Thread: 32 idle ticks, 25 kernel ticks, 14 user ticks
+hda2 (filesys): 28 reads, 145 writes
+hda3 (scratch): 69 reads, 2 writes
+Console: 1155 characters output
+Keyboard: 0 keys pressed
+Exception: 0 page faults
+Powering off...
+Copying ../examples/bench-syscall to scratch partition...
+qemu-system-i386 -device isa-debug-exit -drive format=raw,media=disk,index=0,file=/tmp/GzTFw8Gf8J.dsk -m 4 -net none -nographic -monitor null
+Pintos hda1
+Loading.............
+Kernel command line: -f -q extract run bench-syscall
+Pintos booting with 3,968 kB RAM...
+367 pages available in kernel pool.
+367 pages available in user pool.
+Calibrating timer...  157,081,600 loops/s.
+hda: 5,040 sectors (2 MB), model "QM00001", serial "QEMU HARDDISK"
+hda1: 217 sectors (108 kB), Pintos OS kernel (20)
+hda2: 4,096 sectors (2 MB), Pintos file system (21)
+hda3: 70 sectors (35 kB), Pintos scratch (22)
+filesys: using hda2
+scratch: using hda3
+Formatting file system...done.
+Boot complete.
+Hello from C++: 49
+Extracting ustar archive from scratch device into file system...
+Putting 'bench-syscall' into the file system...
+Erasing ustar archive...
+Executing 'bench-syscall':
+bench-syscall: 10000 samples, TSC ticks, warm-up 1000
+none      min 65  p50 77  p90 81  p99 87  p99.9 134  max 14634
+int0x30   min 2000  p50 2254  p90 2443  p99 2634  p99.9 23043  max 588562
+sysenter  min 1498  p50 1563  p90 1719  p99 1787  p99.9 5233  max 39586
+bench-syscall: exit(0)
+Execution of 'bench-syscall' complete.
+Timer: 72 ticks
+Thread: 35 idle ticks, 23 kernel ticks, 14 user ticks
+hda2 (filesys): 28 reads, 145 writes
+hda3 (scratch): 69 reads, 2 writes
+Console: 1154 characters output
+Keyboard: 0 keys pressed
+Exception: 0 page faults
+Powering off...
+Copying ../examples/bench-syscall to scratch partition...
+qemu-system-i386 -device isa-debug-exit -drive format=raw,media=disk,index=0,file=/tmp/LDmChd4H1N.dsk -m 4 -net none -nographic -monitor null
+Pintos hda1
+Loading.............
+Kernel command line: -f -q extract run bench-syscall
+Pintos booting with 3,968 kB RAM...
+367 pages available in kernel pool.
+367 pages available in user pool.
+Calibrating timer...  157,081,600 loops/s.
+hda: 5,040 sectors (2 MB), model "QM00001", serial "QEMU HARDDISK"
+hda1: 217 sectors (108 kB), Pintos OS kernel (20)
+hda2: 4,096 sectors (2 MB), Pintos file system (21)
+hda3: 70 sectors (35 kB), Pintos scratch (22)
+filesys: using hda2
+scratch: using hda3
+Formatting file system...done.
+Boot complete.
+Hello from C++: 49
+Extracting ustar archive from scratch device into file system...
+Putting 'bench-syscall' into the file system...
+Erasing ustar archive...
+Executing 'bench-syscall':
+bench-syscall: 10000 samples, TSC ticks, warm-up 1000
+none      min 65  p50 76  p90 81  p99 87  p99.9 199  max 59238
+int0x30   min 1979  p50 2083  p90 2231  p99 3719  p99.9 14933  max 818133
+sysenter  min 1510  p50 1663  p90 1738  p99 2808  p99.9 7349  max 325532
+bench-syscall: exit(0)
+Execution of 'bench-syscall' complete.
+Timer: 72 ticks
+Thread: 32 idle ticks, 27 kernel ticks, 13 user ticks
+hda2 (filesys): 28 reads, 145 writes
+hda3 (scratch): 69 reads, 2 writes
+Console: 1155 characters output
+Keyboard: 0 keys pressed
+Exception: 0 page faults
+Powering off...

@@ -80,6 +80,7 @@ typedef int tid_t;
    only because they are mutually exclusive: only a thread in the
    ready state is on the run queue, whereas only a thread in the
    blocked state is on a semaphore wait list. */
+struct dir;
 struct thread
   {
     /* Owned by thread.c. */
@@ -87,7 +88,12 @@ struct thread
     enum thread_status status;          /**< Thread state. */
     char name[16];                      /**< Name (for debugging purposes). */
     uint8_t *stack;                     /**< Saved stack pointer. */
-    int priority;                       /**< Priority. */
+    int priority;                       /**< Effective priority (includes donations). */
+    int base_priority;                  /**< Priority before donations. */
+    struct list locks;                  /**< Locks currently held. */
+    struct lock *waiting_lock;          /**< Lock this thread is blocked on. */
+    int nice;                           /**< MLFQS nice value. */
+    int recent_cpu;                     /**< MLFQS recent CPU (17.14 fixed point). */
     struct list_elem allelem;           /**< List element for all threads list. */
 
     /* Shared between thread.c and synch.c. */
@@ -96,6 +102,13 @@ struct thread
 #ifdef USERPROG
     /* Owned by userprog/process.c. */
     uint32_t *pagedir;                  /**< Page directory. */
+    struct child *self;                 /**< Our record, shared with our parent. */
+    struct list children;               /**< Children we may still wait for. */
+    struct list fds;                    /**< Open file descriptors. */
+    int next_fd;                        /**< Next descriptor number to hand out. */
+    struct file *exe;                   /**< Running executable (writes denied). */
+    struct dir *cwd;                    /**< Working directory (NULL = root). */
+    int exit_code;                      /**< Status reported to our parent. */
 #endif
 
     /* Owned by thread.c. */
@@ -106,6 +119,12 @@ struct thread
    If true, use multi-level feedback queue scheduler.
    Controlled by kernel command-line option "-o mlfqs". */
 extern bool thread_mlfqs;
+
+struct lock;
+struct child;
+struct file;
+void thread_refresh_priority (struct thread *);
+void thread_check_preempt (void);
 
 void thread_init (void);
 void thread_start (void);

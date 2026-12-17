@@ -6,9 +6,14 @@
 #include "devices/block.h"
 
 struct bitmap;
+struct inode;
 
 void inode_init (void);
 bool inode_create (block_sector_t, off_t);
+bool inode_create_dir (block_sector_t, off_t);
+bool inode_is_dir (const struct inode *);
+bool inode_is_removed (const struct inode *);
+int inode_open_cnt (const struct inode *);
 struct inode *inode_open (block_sector_t);
 struct inode *inode_reopen (struct inode *);
 block_sector_t inode_get_inumber (const struct inode *);

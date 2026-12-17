@@ -22,6 +22,7 @@
 #include "threads/palloc.h"
 #include "threads/pte.h"
 #include "threads/thread.h"
+#include "threads/cpp_hello.h"
 #ifdef USERPROG
 #include "userprog/process.h"
 #include "userprog/exception.h"
@@ -128,6 +129,7 @@ pintos_init (void)
 #endif
 
   printf ("Boot complete.\n");
+  cpp_hello ();
   
   if (*argv != NULL) {
     /* Run actions specified on kernel command line. */

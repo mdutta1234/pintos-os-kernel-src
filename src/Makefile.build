@@ -22,6 +22,8 @@ threads_SRC += threads/synch.c		# Synchronization.
 threads_SRC += threads/palloc.c		# Page allocator.
 threads_SRC += threads/malloc.c		# Subpage allocator.
 
+threads_SRC += threads/cpp_hello.cpp	# First C++ file.
+
 # Device driver code.
 devices_SRC  = devices/pit.c		# Programmable interrupt timer chip.
 devices_SRC += devices/timer.c		# Periodic timer device.
@@ -60,6 +62,8 @@ userprog_SRC += userprog/exception.c	# User exception handler.
 userprog_SRC += userprog/syscall.c	# System call handler.
 userprog_SRC += userprog/gdt.c		# GDT initialization.
 userprog_SRC += userprog/tss.c		# TSS management.
+userprog_SRC += userprog/sysenter.c	# SYSENTER setup.
+userprog_SRC += userprog/sysenter-entry.S	# SYSENTER entry.
 
 # No virtual memory code yet.
 #vm_SRC = vm/file.c			# Some file.
@@ -67,13 +71,14 @@ userprog_SRC += userprog/tss.c		# TSS management.
 # Filesystem code.
 filesys_SRC  = filesys/filesys.c	# Filesystem core.
 filesys_SRC += filesys/free-map.c	# Free sector bitmap.
+filesys_SRC += filesys/cache.c		# Buffer cache.
 filesys_SRC += filesys/file.c		# Files.
 filesys_SRC += filesys/directory.c	# Directories.
 filesys_SRC += filesys/inode.c		# File headers.
 filesys_SRC += filesys/fsutil.c		# Utilities.
 
 SOURCES = $(foreach dir,$(KERNEL_SUBDIRS),$($(dir)_SRC))
-OBJECTS = $(patsubst %.c,%.o,$(patsubst %.S,%.o,$(SOURCES)))
+OBJECTS = $(patsubst %.c,%.o,$(patsubst %.S,%.o,$(patsubst %.cpp,%.o,$(SOURCES))))
 DEPENDS = $(patsubst %.o,%.d,$(OBJECTS))
 
 GDBPORT := $(shell expr `id -u` % 5000 + 25000)
@@ -83,6 +88,9 @@ QEMUOPTS += $(shell if $(QEMU) -nographic -help | grep -q '^-D '; then echo '-D 
 
 %.o: %.c
 	$(CC) -c $< -o $@ $(CFLAGS) $(CPPFLAGS) $(WARNINGS) $(DEFINES) $(DEPS)
+
+%.o: %.cpp
+	$(CXX) -c $< -o $@ $(CXXFLAGS) $(CPPFLAGS) $(CXXWARNINGS) $(DEFINES) $(DEPS)
 
 %.o: %.S
 	$(CC) -c $< -o $@ $(ASFLAGS) $(CPPFLAGS) $(DEFINES) $(DEPS)

@@ -148,9 +148,15 @@ page_fault (struct intr_frame *f)
   write = (f->error_code & PF_W) != 0;
   user = (f->error_code & PF_U) != 0;
 
-  /* To implement virtual memory, delete the rest of the function
-     body, and replace it with code that brings in the page to
-     which fault_addr refers. */
+  /* No virtual memory yet: a fault in a user process, or in the
+     kernel while it handles a user's system call, kills the process.
+     A fault in a kernel thread is a kernel bug. */
+  if (user || thread_current ()->pagedir != NULL)
+    {
+      thread_current ()->exit_code = -1;
+      thread_exit ();
+    }
+
   printf ("Page fault at %p: %s error %s page in %s context.\n",
           fault_addr,
           not_present ? "not present" : "rights violation",

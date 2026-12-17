@@ -1,7 +1,11 @@
 #ifndef __LIB_STDDEF_H
 #define __LIB_STDDEF_H
 
+#ifdef __cplusplus
+#define NULL __null
+#else
 #define NULL ((void *) 0)
+#endif
 #define offsetof(TYPE, MEMBER) ((size_t) &((TYPE *) 0)->MEMBER)
 
 /** GCC predefines the types we need for ptrdiff_t and size_t,
