@@ -2,6 +2,9 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include "userprog/gdt.h"
+#ifdef VM
+#include "vm/page.h"
+#endif
 #include "threads/interrupt.h"
 #include "threads/thread.h"
 
@@ -148,7 +151,19 @@ page_fault (struct intr_frame *f)
   write = (f->error_code & PF_W) != 0;
   user = (f->error_code & PF_U) != 0;
 
-  /* No virtual memory yet: a fault in a user process, or in the
+#ifdef VM
+  /* A not-present page in user space is demand paging or stack growth.
+     The kernel can fault too, while it touches user memory for a system
+     call; then the user's stack pointer was saved at syscall entry. */
+  if (not_present && thread_current ()->pagedir != NULL)
+    {
+      const void *esp = user ? f->esp : thread_current ()->user_esp;
+      if (vm_handle_fault (fault_addr, write, esp))
+        return;
+    }
+#endif
+
+  /* A fault that virtual memory could not resolve: a fault in a user process, or in the
      kernel while it handles a user's system call, kills the process.
      A fault in a kernel thread is a kernel bug. */
   if (user || thread_current ()->pagedir != NULL)

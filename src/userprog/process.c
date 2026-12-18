@@ -18,6 +18,9 @@
 #include "threads/malloc.h"
 #include "threads/synch.h"
 #include "userprog/syscall.h"
+#ifdef VM
+#include "vm/page.h"
+#endif
 #include "userprog/argstack.h"
 #include "threads/thread.h"
 #include "threads/vaddr.h"
@@ -238,6 +241,12 @@ process_exit (void)
   if (cur->self != NULL)
     printf ("%s: exit(%d)\n", cur->name, cur->exit_code);
 
+#ifdef VM
+  /* Write back mapped files and free every page before the executable
+     (which backs some pages) is closed. */
+  vm_process_destroy ();
+#endif
+
   /* Close open files and allow writes to the executable again. */
   lock_acquire (&filesys_lock);
   while (!list_empty (&cur->fds))
@@ -391,15 +400,23 @@ load (const char *file_name, void (**eip) (void), void **esp)
   struct file *file = NULL;
   off_t file_ofs;
   bool success = false;
+  bool locked = false;
   int i;
 
   /* Allocate and activate page directory. */
   t->pagedir = pagedir_create ();
   if (t->pagedir == NULL) 
     goto done;
+#ifdef VM
+  vm_process_init ();
+#endif
   process_activate ();
 
-  /* Open executable file. */
+  /* Open executable file.  The file system is not thread-safe on its own,
+     so hold filesys_lock while we touch it (released before the stack is
+     set up, because that may take the VM lock, which is ordered first). */
+  lock_acquire (&filesys_lock);
+  locked = true;
   file = filesys_open (file_name);
   if (file == NULL) 
     {
@@ -480,6 +497,8 @@ load (const char *file_name, void (**eip) (void), void **esp)
     }
 
   /* Set up stack. */
+  lock_release (&filesys_lock);
+  locked = false;
   if (!setup_stack (esp))
     goto done;
 
@@ -490,6 +509,8 @@ load (const char *file_name, void (**eip) (void), void **esp)
 
  done:
   /* Keep the executable open (and read-only) while we run. */
+  if (!locked)
+    lock_acquire (&filesys_lock);
   if (success)
     {
       file_deny_write (file);
@@ -497,12 +518,15 @@ load (const char *file_name, void (**eip) (void), void **esp)
     }
   else if (file != NULL)
     file_close (file);
+  lock_release (&filesys_lock);
   return success;
 }
 
 /** load() helpers. */
 
+#ifndef VM
 static bool install_page (void *upage, void *kpage, bool writable);
+#endif
 
 /** Checks whether PHDR describes a valid, loadable segment in
    FILE and returns true if so, false otherwise. */
@@ -571,6 +595,24 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
   ASSERT (pg_ofs (upage) == 0);
   ASSERT (ofs % PGSIZE == 0);
 
+#ifdef VM
+  /* Lazy loading: just record where each page's contents come from; the
+     page-fault handler reads it in on first access. */
+  while (read_bytes > 0 || zero_bytes > 0) 
+    {
+      size_t page_read_bytes = read_bytes < PGSIZE ? read_bytes : PGSIZE;
+      size_t page_zero_bytes = PGSIZE - page_read_bytes;
+
+      if (!vm_add_page (upage, page_read_bytes == 0 ? SRC_ZERO : SRC_FILE,
+                        writable, file, ofs, page_read_bytes))
+        return false;
+      read_bytes -= page_read_bytes;
+      zero_bytes -= page_zero_bytes;
+      ofs += page_read_bytes;
+      upage += PGSIZE;
+    }
+  return true;
+#else
   file_seek (file, ofs);
   while (read_bytes > 0 || zero_bytes > 0) 
     {
@@ -606,6 +648,7 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
       upage += PGSIZE;
     }
   return true;
+#endif
 }
 
 /** Create a minimal stack by mapping a zeroed page at the top of
@@ -613,6 +656,17 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
 static bool
 setup_stack (void **esp) 
 {
+#ifdef VM
+  /* The first stack page is created now and loaded eagerly because
+     push_args() writes arguments into it before the process runs. */
+  void *upage = ((uint8_t *) PHYS_BASE) - PGSIZE;
+
+  if (!vm_add_page (upage, SRC_ZERO, true, NULL, 0, 0)
+      || !vm_handle_fault (upage, true, PHYS_BASE))
+    return false;
+  *esp = PHYS_BASE;
+  return true;
+#else
   uint8_t *kpage;
   bool success = false;
 
@@ -626,8 +680,10 @@ setup_stack (void **esp)
         palloc_free_page (kpage);
     }
   return success;
+#endif
 }
 
+#ifndef VM
 /** Adds a mapping from user virtual address UPAGE to kernel
    virtual address KPAGE to the page table.
    If WRITABLE is true, the user process may modify the page;
@@ -647,3 +703,4 @@ install_page (void *upage, void *kpage, bool writable)
   return (pagedir_get_page (t->pagedir, upage) == NULL
           && pagedir_set_page (t->pagedir, upage, kpage, writable));
 }
+#endif

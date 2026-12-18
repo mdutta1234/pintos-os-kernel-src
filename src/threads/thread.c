@@ -627,6 +627,10 @@ init_thread (struct thread *t, const char *name, int priority)
   list_init (&t->children);
   list_init (&t->fds);
   t->cwd = NULL;
+#ifdef VM
+  t->spt_ready = false;
+  t->user_esp = NULL;
+#endif
   t->next_fd = 2;
   t->exit_code = -1;
 #endif

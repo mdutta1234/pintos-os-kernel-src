@@ -2,7 +2,7 @@
 SRC     := ../../src
 CXX     ?= g++
 CXXFLAGS := -std=c++20 -O1 -g -Wall -Wextra -Werror -I. -I$(SRC)
-TESTS   := fixed_point argstack stats slab spsc simd
+TESTS   := fixed_point argstack stats slab spsc simd vm
 FS_TEST := inode
 
 BUILD   := build

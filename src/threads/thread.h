@@ -3,6 +3,7 @@
 
 #include <debug.h>
 #include <list.h>
+#include <hash.h>
 #include <stdint.h>
 
 /** States in a thread's life cycle. */
@@ -83,6 +84,15 @@ typedef int tid_t;
 struct dir;
 struct thread
   {
+#ifdef VM
+    /* Owned by vm/page.c. */
+    struct hash spt;                    /**< Supplemental page table. */
+    bool spt_ready;                     /**< spt has been initialised. */
+    struct list mmaps;                  /**< Memory-mapped files. */
+    int next_mapid;
+    void *user_esp;                     /**< User stack pointer at syscall entry. */
+#endif
+
     /* Owned by thread.c. */
     tid_t tid;                          /**< Thread identifier. */
     enum thread_status status;          /**< Thread state. */

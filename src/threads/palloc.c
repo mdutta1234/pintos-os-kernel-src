@@ -61,6 +61,20 @@ palloc_init (size_t user_page_limit)
              user_pages, "user pool");
 }
 
+/** Number of pages in the user pool, and where the pool starts.  The
+   virtual memory frame table is sized and indexed from these. */
+size_t
+palloc_user_page_cnt (void)
+{
+  return bitmap_size (user_pool.used_map);
+}
+
+void *
+palloc_user_base (void)
+{
+  return user_pool.base;
+}
+
 /** Obtains and returns a group of PAGE_CNT contiguous free pages.
    If PAL_USER is set, the pages are obtained from the user pool,
    otherwise from the kernel pool.  If PAL_ZERO is set in FLAGS,

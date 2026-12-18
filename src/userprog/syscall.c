@@ -15,6 +15,10 @@
 #include "userprog/pagedir.h"
 #include "userprog/process.h"
 #include "userprog/sysenter.h"
+#include "threads/palloc.h"
+#ifdef VM
+#include "vm/page.h"
+#endif
 
 /** Serializes all file system access. */
 struct lock filesys_lock;
@@ -46,9 +50,16 @@ byte_ok (const void *p, bool write)
 
   if (p == NULL || !is_user_vaddr (p))
     return false;
+#ifdef VM
+  /* The page may simply not be loaded yet: ask the VM system whether the
+     access is legal.  The actual access then page-faults it in. */
+  (void) pd;
+  return vm_valid_access (p, write, thread_current ()->user_esp);
+#else
   if (pagedir_get_page (pd, p) == NULL)
     return false;
   return !write || pagedir_is_writable (pd, p);
+#endif
 }
 
 /** Checks that all N bytes starting at P are valid user memory;
@@ -69,19 +80,40 @@ check_buffer (const void *p, size_t n, bool write)
       sys_exit (-1);
 }
 
-/** Checks a NUL-terminated user string; kills the process if any
-   byte of it is invalid. */
-static void
-check_string (const char *s)
+/** Copies the NUL-terminated user string S into a fresh kernel page and
+   returns it (the caller frees it with palloc_free_page).  Kills the
+   process if the string is not valid user memory or is a page long.
+   Using a kernel copy means no user memory is touched while the file
+   system lock is held. */
+static char *
+copy_string (const char *s)
 {
-  for (;; s++)
+  char *buf = palloc_get_page (0);
+  size_t i;
+
+  if (buf == NULL)
+    sys_exit (-1);
+  for (i = 0; i < PGSIZE; i++)
     {
-      if (!byte_ok (s, false))
-        sys_exit (-1);
-      if (*s == '\0')
-        return;
+      if ((i == 0 || pg_ofs (s + i) == 0) && !byte_ok (s + i, false))
+        break;
+      buf[i] = s[i];
+      if (buf[i] == '\0')
+        return buf;
     }
+  palloc_free_page (buf);
+  sys_exit (-1);
+  return NULL;
 }
+
+/** Pinning of user pages around file system calls (see sys_read). */
+#ifdef VM
+#define PIN(a, w) vm_pin ((a), (w))
+#define UNPIN(a) vm_unpin ((a))
+#else
+#define PIN(a, w) true
+#define UNPIN(a) ((void) 0)
+#endif
 
 /** Returns the Nth 32-bit argument of the system call. */
 static uint32_t
@@ -109,14 +141,15 @@ find_fd (int fd)
 }
 
 static int
-sys_open (const char *name)
+sys_open (const char *user_name)
 {
   struct file *file;
   struct fd_entry *fe;
+  char *name = copy_string (user_name);
 
-  check_string (name);
   lock_acquire (&filesys_lock);
   file = filesys_open (name);
+  palloc_free_page (name);
   if (file == NULL)
     {
       lock_release (&filesys_lock);
@@ -152,30 +185,51 @@ static int
 sys_read (int fd, void *buf, unsigned size)
 {
   struct fd_entry *fe;
-  int n;
+  uint8_t *p = buf;
+  unsigned done = 0;
 
   check_buffer (buf, size, true);
   if (fd == 0)
     {
       unsigned i;
       for (i = 0; i < size; i++)
-        ((uint8_t *) buf)[i] = input_getc ();
+        p[i] = input_getc ();
       return size;
     }
   fe = find_fd (fd);
   if (fe == NULL || fe->dir != NULL)
     return -1;
-  lock_acquire (&filesys_lock);
-  n = file_read (fe->file, buf, size);
-  lock_release (&filesys_lock);
-  return n;
+  /* One page at a time: the page is pinned in memory while the file
+     system copies into it, so no page fault can happen (and need the
+     file system lock again) in the middle. */
+  while (done < size)
+    {
+      unsigned chunk = PGSIZE - pg_ofs (p + done);
+      int n;
+
+      if (chunk > size - done)
+        chunk = size - done;
+      if (!PIN (p + done, true))
+        sys_exit (-1);
+      lock_acquire (&filesys_lock);
+      n = file_read (fe->file, p + done, chunk);
+      lock_release (&filesys_lock);
+      UNPIN (p + done);
+      if (n < 0)
+        return done > 0 ? (int) done : -1;
+      done += n;
+      if ((unsigned) n < chunk)
+        break;
+    }
+  return done;
 }
 
 static int
 sys_write (int fd, const void *buf, unsigned size)
 {
   struct fd_entry *fe;
-  int n;
+  const uint8_t *p = buf;
+  unsigned done = 0;
 
   check_buffer (buf, size, false);
   if (fd == 1)
@@ -186,16 +240,38 @@ sys_write (int fd, const void *buf, unsigned size)
   fe = find_fd (fd);
   if (fe == NULL || fe->dir != NULL)
     return -1;
-  lock_acquire (&filesys_lock);
-  n = file_write (fe->file, buf, size);
-  lock_release (&filesys_lock);
-  return n;
+  while (done < size)
+    {
+      unsigned chunk = PGSIZE - pg_ofs (p + done);
+      int n;
+
+      if (chunk > size - done)
+        chunk = size - done;
+      if (!PIN (p + done, false))
+        sys_exit (-1);
+      lock_acquire (&filesys_lock);
+      n = file_write (fe->file, p + done, chunk);
+      lock_release (&filesys_lock);
+      UNPIN (p + done);
+      if (n < 0)
+        return done > 0 ? (int) done : -1;
+      done += n;
+      if ((unsigned) n < chunk)
+        break;
+    }
+  return done;
 }
 
 static void
 syscall_handler (struct intr_frame *f) 
 {
   struct fd_entry *fe;
+
+#ifdef VM
+  /* Page faults taken by the kernel on the user's behalf need the user's
+     stack pointer to tell stack growth from a bad access. */
+  thread_current ()->user_esp = f->esp;
+#endif
 
   switch (arg (f, -1) /* the number is at esp[0] */)
     {
@@ -209,9 +285,9 @@ syscall_handler (struct intr_frame *f)
 
     case SYS_EXEC:
       {
-        const char *cmd = (const char *) arg (f, 0);
-        check_string (cmd);
+        char *cmd = copy_string ((const char *) arg (f, 0));
         f->eax = process_execute (cmd);
+        palloc_free_page (cmd);
         break;
       }
 
@@ -221,22 +297,22 @@ syscall_handler (struct intr_frame *f)
 
     case SYS_CREATE:
       {
-        const char *name = (const char *) arg (f, 0);
         unsigned size = arg (f, 1);
-        check_string (name);
+        char *name = copy_string ((const char *) arg (f, 0));
         lock_acquire (&filesys_lock);
         f->eax = filesys_create (name, size);
         lock_release (&filesys_lock);
+        palloc_free_page (name);
         break;
       }
 
     case SYS_REMOVE:
       {
-        const char *name = (const char *) arg (f, 0);
-        check_string (name);
+        char *name = copy_string ((const char *) arg (f, 0));
         lock_acquire (&filesys_lock);
         f->eax = filesys_remove (name);
         lock_release (&filesys_lock);
+        palloc_free_page (name);
         break;
       }
 
@@ -302,21 +378,21 @@ syscall_handler (struct intr_frame *f)
 
     case SYS_CHDIR:
       {
-        const char *path = (const char *) arg (f, 0);
-        check_string (path);
+        char *path = copy_string ((const char *) arg (f, 0));
         lock_acquire (&filesys_lock);
         f->eax = filesys_chdir (path);
         lock_release (&filesys_lock);
+        palloc_free_page (path);
         break;
       }
 
     case SYS_MKDIR:
       {
-        const char *path = (const char *) arg (f, 0);
-        check_string (path);
+        char *path = copy_string ((const char *) arg (f, 0));
         lock_acquire (&filesys_lock);
         f->eax = filesys_mkdir (path);
         lock_release (&filesys_lock);
+        palloc_free_page (path);
         break;
       }
 
@@ -356,6 +432,23 @@ syscall_handler (struct intr_frame *f)
         }
       break;
 
+#ifdef VM
+    case SYS_MMAP:
+      {
+        void *addr = (void *) arg (f, 1);
+        fe = find_fd (arg (f, 0));
+        if (fe == NULL || fe->dir != NULL)
+          f->eax = -1;
+        else
+          f->eax = vm_mmap (fe->file, addr);
+        break;
+      }
+
+    case SYS_MUNMAP:
+      vm_munmap (arg (f, 0));
+      break;
+#endif
+
     case SYS_NOP:
       f->eax = 0;
       break;
@@ -365,7 +458,7 @@ syscall_handler (struct intr_frame *f)
       break;
 
     default:
-      /* mmap and munmap belong to the virtual-memory project. */
+      /* Anything else (and mmap without VM) is not supported. */
       sys_exit (-1);
     }
 }
