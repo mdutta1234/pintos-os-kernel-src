@@ -1,4 +1,5 @@
 #include "userprog/exception.h"
+#include "threads/kglue.h"
 #include <inttypes.h>
 #include <stdio.h>
 #include "userprog/gdt.h"
@@ -145,6 +146,7 @@ page_fault (struct intr_frame *f)
 
   /* Count page faults. */
   page_fault_cnt++;
+  tele_event (EV_PAGE_FAULT, (f->error_code & PF_U) != 0);
 
   /* Determine cause. */
   not_present = (f->error_code & PF_P) == 0;

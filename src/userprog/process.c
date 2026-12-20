@@ -16,6 +16,7 @@
 #include "threads/interrupt.h"
 #include "threads/palloc.h"
 #include "threads/malloc.h"
+#include "threads/kglue.h"
 #include "threads/synch.h"
 #include "userprog/syscall.h"
 #ifdef VM
@@ -62,6 +63,8 @@ process_execute (const char *cmdline)
   char name[16];
   size_t i;
   tid_t tid;
+
+  tele_event (EV_EXEC, 0);
 
   info = malloc (sizeof *info);
   child = malloc (sizeof *child);
@@ -234,6 +237,8 @@ process_exit (void)
   struct thread *cur = thread_current ();
   uint32_t *pd;
 
+  tele_event (EV_EXIT, 0);
+
   /* A process killed inside a system call may still hold the lock. */
   if (lock_held_by_current_thread (&filesys_lock))
     lock_release (&filesys_lock);
@@ -256,7 +261,7 @@ process_exit (void)
       if (fe->dir != NULL)
         dir_close (fe->dir);
       file_close (fe->file);
-      free (fe);
+      kpool_free (KPOOL_FD, fe);
     }
   if (cur->cwd != NULL)
     {

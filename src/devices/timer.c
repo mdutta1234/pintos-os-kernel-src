@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include "devices/pit.h"
 #include "threads/interrupt.h"
+#include "threads/kglue.h"
 #include "threads/synch.h"
 #include "threads/thread.h"
   
@@ -203,6 +204,8 @@ static void
 timer_interrupt (struct intr_frame *args UNUSED)
 {
   ticks++;
+  if (tele_enabled)
+    tele_drain ();
   while (!list_empty (&sleep_list))
     {
       struct sleeper *s = list_entry (list_front (&sleep_list),

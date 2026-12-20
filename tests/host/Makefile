@@ -10,15 +10,19 @@ ASAN    := -fsanitize=address,undefined -fno-sanitize-recover=undefined
 TSAN    := -fsanitize=thread
 
 .PHONY: test tsan bench pytest clean
-test: $(TESTS:%=$(BUILD)/asan_%) $(BUILD)/asan_fs_inode
+test: $(TESTS:%=$(BUILD)/asan_%) $(BUILD)/asan_fs_inode $(BUILD)/asan_kglue
 	@set -e; for t in $(TESTS); do echo "== $$t (ASan+UBSan)"; $(BUILD)/asan_$$t; done
 	@echo "== fs_inode (ASan+UBSan, real inode.c + cache.c)"; $(BUILD)/asan_fs_inode
+	@echo "== kglue (ASan+UBSan, real kglue.cpp)"; $(BUILD)/asan_kglue
 
 tsan: $(BUILD)/tsan_spsc $(BUILD)/tsan_slab
 	@set -e; for t in spsc slab; do echo "== $$t (TSan)"; $(BUILD)/tsan_$$t; done
 
 $(BUILD)/asan_%: test_%.cpp testlib.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) $(ASAN) $< -o $@
+
+$(BUILD)/asan_kglue: test_kglue.cpp $(SRC)/threads/kglue.cpp $(SRC)/threads/kglue.h testlib.hpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) $(ASAN) test_kglue.cpp $(SRC)/threads/kglue.cpp -o $@
 
 $(BUILD)/tsan_%: test_%.cpp testlib.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) $(TSAN) $< -o $@

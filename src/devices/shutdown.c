@@ -1,6 +1,7 @@
 #include "devices/shutdown.h"
 #include <console.h>
 #include <stdio.h>
+#include "threads/kglue.h"
 #include "devices/kbd.h"
 #include "devices/serial.h"
 #include "devices/timer.h"
@@ -130,6 +131,7 @@ print_stats (void)
 {
   timer_print_stats ();
   thread_print_stats ();
+  tele_report ();
 #ifdef FILESYS
   block_print_stats ();
 #endif

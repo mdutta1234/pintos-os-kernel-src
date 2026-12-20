@@ -10,6 +10,7 @@
 #include "filesys/filesys.h"
 #include "threads/interrupt.h"
 #include "threads/malloc.h"
+#include "threads/kglue.h"
 #include "threads/thread.h"
 #include "threads/vaddr.h"
 #include "userprog/pagedir.h"
@@ -155,7 +156,7 @@ sys_open (const char *user_name)
       lock_release (&filesys_lock);
       return -1;
     }
-  fe = malloc (sizeof *fe);
+  fe = kpool_alloc (KPOOL_FD);
   if (fe == NULL)
     {
       file_close (file);
@@ -169,7 +170,7 @@ sys_open (const char *user_name)
       fe->dir = dir_open (inode_reopen (file_get_inode (file)));
       if (fe->dir == NULL)
         {
-          free (fe);
+          kpool_free (KPOOL_FD, fe);
           file_close (file);
           lock_release (&filesys_lock);
           return -1;
@@ -273,6 +274,7 @@ syscall_handler (struct intr_frame *f)
   thread_current ()->user_esp = f->esp;
 #endif
 
+  tele_event (EV_SYSCALL, arg (f, -1));
   switch (arg (f, -1) /* the number is at esp[0] */)
     {
     case SYS_HALT:
@@ -372,7 +374,7 @@ syscall_handler (struct intr_frame *f)
           file_close (fe->file);
           lock_release (&filesys_lock);
           list_remove (&fe->elem);
-          free (fe);
+          kpool_free (KPOOL_FD, fe);
         }
       break;
 

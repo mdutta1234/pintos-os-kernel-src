@@ -23,6 +23,7 @@
 #include "threads/pte.h"
 #include "threads/thread.h"
 #include "threads/cpp_hello.h"
+#include "threads/kglue.h"
 #ifdef USERPROG
 #include "userprog/process.h"
 #include "userprog/exception.h"
@@ -103,6 +104,12 @@ pintos_init (void)
   palloc_init (user_page_limit);
   malloc_init ();
   paging_init ();
+#ifdef USERPROG
+  kpool_init (KPOOL_FD, sizeof (struct fd_entry), 2);
+#endif
+#ifdef VM
+  kpool_init (KPOOL_PAGE, sizeof (struct page), 4);
+#endif
 #ifdef VM
   vm_init ();
 #endif
@@ -272,6 +279,8 @@ parse_options (char **argv)
         random_init (atoi (value));
       else if (!strcmp (name, "-mlfqs"))
         thread_mlfqs = true;
+      else if (!strcmp (name, "-telemetry"))
+        tele_enabled = 1;
 #ifdef USERPROG
       else if (!strcmp (name, "-ul"))
         user_page_limit = atoi (value);
@@ -395,6 +404,7 @@ usage (void)
 #endif
           "  -rs=SEED           Set random number seed to SEED.\n"
           "  -mlfqs             Use multi-level feedback queue scheduler.\n"
+          "  -telemetry         Count kernel events and print them at shutdown.\n"
 #ifdef USERPROG
           "  -ul=COUNT          Limit user memory to COUNT pages.\n"
 #endif

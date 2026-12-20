@@ -2,6 +2,7 @@
 #include <debug.h>
 #include <string.h>
 #include "filesys/file.h"
+#include "threads/kglue.h"
 #include "threads/malloc.h"
 #include "threads/synch.h"
 #include "threads/thread.h"
@@ -71,7 +72,7 @@ vm_add_page (void *upage, enum page_src src, bool writable,
              struct file *file, off_t ofs, uint32_t read_bytes)
 {
   struct thread *t = thread_current ();
-  struct page *p = malloc (sizeof *p);
+  struct page *p = kpool_alloc (KPOOL_PAGE);
 
   if (p == NULL)
     return false;
@@ -87,7 +88,7 @@ vm_add_page (void *upage, enum page_src src, bool writable,
   p->owner = t;
   if (hash_insert (&t->spt, &p->elem) != NULL)
     {
-      free (p);
+      kpool_free (KPOOL_PAGE, p);
       return false;
     }
   return true;
@@ -316,7 +317,7 @@ drop_page (struct page *p)
   else if (p->loc == LOC_SWAP)
     swap_free (p->swap_slot);
   hash_delete (&t->spt, &p->elem);
-  free (p);
+  kpool_free (KPOOL_PAGE, p);
 }
 
 static void
@@ -433,7 +434,7 @@ destroy_page (struct hash_elem *e, void *aux UNUSED)
     }
   else if (p->loc == LOC_SWAP)
     swap_free (p->swap_slot);
-  free (p);
+  kpool_free (KPOOL_PAGE, p);
 }
 
 void

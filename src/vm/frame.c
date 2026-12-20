@@ -1,6 +1,7 @@
 #include "vm/frame.h"
 #include <debug.h>
 #include <stdint.h>
+#include "threads/kglue.h"
 #include "threads/malloc.h"
 #include "threads/palloc.h"
 #include "threads/thread.h"
@@ -67,6 +68,7 @@ evict_one (void)
      the dirty bit (which survives clearing the present bit). */
   pagedir_clear_page (p->owner->pagedir, p->upage);
   dirty = pagedir_is_dirty (p->owner->pagedir, p->upage);
+  tele_event (EV_EVICT, dirty);
   page_evicted (p, f->kpage, dirty);
   frame_release (f);
   return true;
