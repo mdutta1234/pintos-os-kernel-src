@@ -432,6 +432,7 @@ TEST(removed_directory_accepts_no_new_entries) {
   CHECK(!dir_add(da, "x", f));
   dir_close(da);
   inode_close(keep);
+  dir_close(root);
 }
 
 TEST(many_entries_grow_a_directory) {

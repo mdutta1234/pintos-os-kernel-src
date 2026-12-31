@@ -147,6 +147,8 @@ pintos_init (void)
 
   printf ("Boot complete.\n");
   cpp_hello ();
+  if (kbench_enabled)
+    kbench_run ();
   
   if (*argv != NULL) {
     /* Run actions specified on kernel command line. */
@@ -280,7 +282,9 @@ parse_options (char **argv)
       else if (!strcmp (name, "-mlfqs"))
         thread_mlfqs = true;
       else if (!strcmp (name, "-telemetry"))
-        tele_enabled = 1;
+        tele_enabled = (value != NULL && !strcmp (value, "json")) ? 2 : 1;
+      else if (!strcmp (name, "-kbench"))
+        kbench_enabled = 1;
 #ifdef USERPROG
       else if (!strcmp (name, "-ul"))
         user_page_limit = atoi (value);
@@ -404,7 +408,8 @@ usage (void)
 #endif
           "  -rs=SEED           Set random number seed to SEED.\n"
           "  -mlfqs             Use multi-level feedback queue scheduler.\n"
-          "  -telemetry         Count kernel events and print them at shutdown.\n"
+          "  -telemetry[=json]  Count kernel events and print them at shutdown.\n"
+          "  -kbench            Time the slab pool against malloc at boot.\n"
 #ifdef USERPROG
           "  -ul=COUNT          Limit user memory to COUNT pages.\n"
 #endif

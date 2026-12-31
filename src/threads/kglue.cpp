@@ -58,6 +58,20 @@ uint32_t g_dropped;
 uint32_t g_dirty_evictions;
 uint32_t g_user_faults;
 
+// Cumulative totals sampled once per second (TIMER_FREQ is 100 ticks), so a
+// dashboard can draw a time series.  Fixed size: sampling stops when full.
+struct Sample {
+  uint32_t second;
+  uint32_t syscalls;
+  uint32_t faults;
+  uint32_t evictions;
+};
+constexpr size_t kMaxSamples = 256;
+constexpr int64_t kTicksPerSecond = 100;
+Sample g_series[kMaxSamples];
+size_t g_series_len = 0;
+int64_t g_last_second = 0;
+
 void account (const Event &e) {
   if (e.kind < EV_KIND_CNT) g_counts[e.kind]++;
   switch (e.kind) {
@@ -139,10 +153,55 @@ void tele_drain (void) {
   IntrGuard guard;
   Event e;
   while (g_ring.pop (e)) account (e);
+
+  int64_t second = timer_ticks () / kTicksPerSecond;
+  if (second > g_last_second && g_series_len < kMaxSamples) {
+    g_last_second = second;
+    g_series[g_series_len++] = {static_cast<uint32_t> (second),
+                                g_counts[EV_SYSCALL], g_counts[EV_PAGE_FAULT],
+                                g_counts[EV_EVICT]};
+  }
+}
+
+static void report_json (const char *const *names) {
+  printf ("TELEMETRY_JSON {\"schema\":1,\"ticks\":%u,", static_cast<unsigned> (timer_ticks ()));
+  printf ("\"events\":{\"syscall\":%u,\"page_fault\":%u,\"user_page_fault\":%u,"
+          "\"evict\":%u,\"dirty_evict\":%u,\"exec\":%u,\"exit\":%u},",
+          g_counts[EV_SYSCALL], g_counts[EV_PAGE_FAULT], g_user_faults,
+          g_counts[EV_EVICT], g_dirty_evictions, g_counts[EV_EXEC],
+          g_counts[EV_EXIT]);
+  printf ("\"ring_overflows\":%u,\"syscalls\":{", g_dropped);
+  bool first = true;
+  for (size_t i = 0; i < kSyscallSlots; i++)
+    if (g_syscalls[i] != 0) {
+      printf ("%s\"%u\":%u", first ? "" : ",", static_cast<unsigned> (i), g_syscalls[i]);
+      first = false;
+    }
+  printf ("},\"pools\":{");
+  first = true;
+  for (int i = 0; i < KPOOL_CNT; i++) {
+    const Pool &p = g_pools[i];
+    if (p.ready && (p.from_slab != 0 || p.from_malloc != 0)) {
+      printf ("%s\"%s\":{\"slab\":%u,\"malloc\":%u,\"capacity\":%u}",
+              first ? "" : ",", names[i], p.from_slab, p.from_malloc,
+              static_cast<unsigned> (p.slab.capacity ()));
+      first = false;
+    }
+  }
+  printf ("},\"series\":[");
+  for (size_t i = 0; i < g_series_len; i++)
+    printf ("%s[%u,%u,%u,%u]", i ? "," : "", g_series[i].second,
+            g_series[i].syscalls, g_series[i].faults, g_series[i].evictions);
+  printf ("]}\n");
 }
 
 void tele_report (void) {
-  static const char *const kNames[KPOOL_CNT] = {"fd_entry", "page"};
+  static const char *const kNames[KPOOL_CNT] = {"fd_entry", "page", "bench"};
+  if (tele_enabled == 2) {
+    tele_drain ();
+    report_json (kNames);
+    return;
+  }
   if (tele_enabled) {
     tele_drain ();
     printf ("Telemetry: %u syscalls, %u page faults (%u in user mode), "

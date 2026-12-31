@@ -154,3 +154,107 @@ TEST(draining_between_batches_prevents_new_overflows) {
   CHECK_EQ(overflow_count(capture_report()), before);
   tele_enabled = 0;
 }
+
+// ---- JSON telemetry ----
+
+namespace {
+std::string capture_json_line() {
+  std::string all = capture_report();
+  size_t p = all.find("TELEMETRY_JSON ");
+  if (p == std::string::npos) return "";
+  size_t e = all.find('\n', p);
+  return all.substr(p + 15, e - p - 15);
+}
+
+bool is_valid_json(const std::string& text, std::string* dump = nullptr) {
+  FILE* f = fopen("/tmp/kglue_test.json", "w");
+  fputs(text.c_str(), f);
+  fclose(f);
+  std::string cmd =
+      "python3 -c \"import json;d=json.load(open('/tmp/kglue_test.json'));"
+      "print(json.dumps(d,sort_keys=True))\" > /tmp/kglue_test.out 2>/dev/null";
+  if (system(cmd.c_str()) != 0) return false;
+  if (dump) {
+    FILE* o = fopen("/tmp/kglue_test.out", "r");
+    char buf[8192];
+    size_t n = fread(buf, 1, sizeof buf - 1, o);
+    buf[n] = 0;
+    fclose(o);
+    *dump = buf;
+  }
+  return true;
+}
+}  // namespace
+
+TEST(json_mode_prints_one_valid_json_line_with_the_totals) {
+  tele_enabled = 2;
+  for (int i = 0; i < 5; i++) tele_event(EV_SYSCALL, 9);
+  tele_event(EV_SYSCALL, 1);
+  tele_event(EV_PAGE_FAULT, 1);
+  tele_event(EV_EVICT, 0);
+  g_ticks = 1000000;  // second 10000: later than anything the earlier tests reached
+  tele_drain();
+  std::string line = capture_json_line();
+  CHECK(!line.empty());
+  std::string dump;
+  CHECK(is_valid_json(line, &dump));
+  // Totals include the events of the earlier tests in this process.
+  CHECK(dump.find("\"schema\": 1") != std::string::npos);
+  CHECK(dump.find("\"pools\"") != std::string::npos);
+  CHECK(dump.find("\"fd_entry\"") != std::string::npos);
+  CHECK(dump.find("[10000,") != std::string::npos);
+  CHECK(capture_report().find("Telemetry:") == std::string::npos);  // no prose in JSON mode
+  tele_enabled = 0;
+}
+
+TEST(series_keeps_one_sample_per_second_and_stops_when_full) {
+  tele_enabled = 2;
+  for (int s = 20000; s < 20000 + 400; s++) {  // more seconds than the table holds
+    g_ticks = s * 100;
+    tele_drain();
+    g_ticks = s * 100;
+    tele_drain();  // same second again: must not add a second sample
+  }
+  std::string line = capture_json_line();
+  std::string dump;
+  CHECK(is_valid_json(line, &dump));
+  size_t entries = 0;
+  for (size_t p = dump.find("], ["); p != std::string::npos; p = dump.find("], [", p + 1)) entries++;
+  CHECK(entries + 1 <= 256);
+  CHECK_EQ(entries + 1, 256u);  // the table filled up and sampling stopped
+  tele_enabled = 0;
+}
+
+// ---- kernel self-benchmark ----
+
+extern "C" void kbench_run(void);
+
+TEST(kbench_prints_every_row_in_the_documented_format) {
+  fflush(stdout);
+  int saved = dup(1);
+  FILE* tmp = tmpfile();
+  dup2(fileno(tmp), 1);
+  kbench_run();
+  fflush(stdout);
+  dup2(saved, 1);
+  close(saved);
+  rewind(tmp);
+  std::string out;
+  char buf[256];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof buf, tmp)) > 0) out.append(buf, n);
+  fclose(tmp);
+  CHECK(out.find("kbench: 201 batches of 64 ops") != std::string::npos);
+  for (const char* row : {"empty", "pool_cycle", "malloc_cycle", "pool_burst", "malloc_burst"}) {
+    size_t p = out.find(std::string("kbench ") + row);
+    CHECK(p != std::string::npos);
+    if (p == std::string::npos) continue;
+    unsigned p50, p90, p99, mn, mx;
+    char name[32];
+    int got = sscanf(out.c_str() + p, "kbench %31s p50 %u p90 %u p99 %u min %u max %u", name,
+                     &p50, &p90, &p99, &mn, &mx);
+    CHECK_EQ(got, 6);
+    CHECK(mn <= p50 && p50 <= p90 && p90 <= p99 && p99 <= mx);
+  }
+  CHECK_EQ(g_intr_depth, 0);
+}

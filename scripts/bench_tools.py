@@ -122,3 +122,40 @@ def load_runs(paths):
         with open(p) as f:
             runs.append(json.load(f))
     return runs
+
+
+def overhead(base_runs, test_runs, mode="sysenter", max_overhead_pct=5.0, min_runs=10):
+    """How much slower is TEST_RUNS than BASE_RUNS on the p50 of MODE?
+
+    The two sets are independent (not paired), so the comparison is of the
+    medians of the per-run p50 values.  `resolvable` says whether the two
+    sets of runs are completely separated; if they overlap, the difference is
+    smaller than the run-to-run noise and the median gap should not be trusted.
+
+      WITHIN TARGET  median overhead <= max_overhead_pct
+      OVER TARGET    median overhead above it
+      INCONCLUSIVE   too few runs or the mode is missing
+    """
+    base = [r["modes"][mode]["p50"] for r in base_runs if mode in r["modes"]]
+    test = [r["modes"][mode]["p50"] for r in test_runs if mode in r["modes"]]
+    out = {"mode": mode, "max_overhead_pct": max_overhead_pct,
+           "base_runs": len(base), "test_runs": len(test)}
+    if not base or not test:
+        out["verdict"] = "INCONCLUSIVE"
+        out["reason"] = f"no run contains mode '{mode}' in one of the sets"
+        return out
+    mb, mt = statistics.median(base), statistics.median(test)
+    out.update({
+        "base_p50_median": mb, "base_p50_range": [min(base), max(base)],
+        "test_p50_median": mt, "test_p50_range": [min(test), max(test)],
+        "overhead_pct_median": (mt - mb) / mb * 100.0,
+        "resolvable": min(test) > max(base) or max(test) < min(base),
+    })
+    if len(base) < min_runs or len(test) < min_runs:
+        out["verdict"] = "INCONCLUSIVE"
+        out["reason"] = f"need at least {min_runs} runs in each set"
+    elif out["overhead_pct_median"] <= max_overhead_pct:
+        out["verdict"] = "WITHIN TARGET"
+    else:
+        out["verdict"] = "OVER TARGET"
+    return out

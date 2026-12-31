@@ -21,8 +21,8 @@ tsan: $(BUILD)/tsan_spsc $(BUILD)/tsan_slab
 $(BUILD)/asan_%: test_%.cpp testlib.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) $(ASAN) $< -o $@
 
-$(BUILD)/asan_kglue: test_kglue.cpp $(SRC)/threads/kglue.cpp $(SRC)/threads/kglue.h testlib.hpp | $(BUILD)
-	$(CXX) $(CXXFLAGS) $(ASAN) test_kglue.cpp $(SRC)/threads/kglue.cpp -o $@
+$(BUILD)/asan_kglue: test_kglue.cpp $(SRC)/threads/kglue.cpp $(SRC)/threads/kbench.cpp $(SRC)/threads/kglue.h testlib.hpp | $(BUILD)
+	$(CXX) $(CXXFLAGS) $(ASAN) test_kglue.cpp $(SRC)/threads/kglue.cpp $(SRC)/threads/kbench.cpp -o $@
 
 $(BUILD)/tsan_%: test_%.cpp testlib.hpp | $(BUILD)
 	$(CXX) $(CXXFLAGS) $(TSAN) $< -o $@

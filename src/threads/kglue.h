@@ -18,6 +18,7 @@ enum kpool_id
   {
     KPOOL_FD,                   /**< struct fd_entry (open files). */
     KPOOL_PAGE,                 /**< struct page (virtual memory). */
+    KPOOL_BENCH,                /**< Used only by the -kbench self-benchmark. */
     KPOOL_CNT
   };
 
@@ -45,11 +46,17 @@ enum tele_kind
     EV_KIND_CNT
   };
 
+/* 0 = off, 1 = human-readable summary at shutdown, 2 = one JSON line. */
 extern int tele_enabled;
 
 void tele_push (enum tele_kind, unsigned arg);
 void tele_drain (void);
 void tele_report (void);
+
+/* ---- in-kernel micro-benchmark (-kbench): slab pool vs malloc ---- */
+
+extern int kbench_enabled;
+void kbench_run (void);
 
 /* Cheap enough to leave in hot paths: one load and one branch when off. */
 static inline void

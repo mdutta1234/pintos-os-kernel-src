@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bench_tools import ParseError, check_run_sane, compare, parse_bench_output  # noqa: E402
+from bench_tools import ParseError, check_run_sane, compare, overhead, parse_bench_output  # noqa: E402
 
 SAMPLE = """\
 Pintos booting with 3,968 kB RAM...
@@ -54,6 +54,57 @@ class ParseTests(unittest.TestCase):
         r = parse_bench_output(SAMPLE)
         r["modes"]["int0x30"] = dict(r["modes"]["none"])
         self.assertTrue(any("empty-harness" in p for p in check_run_sane(r)))
+
+
+class OverheadTests(unittest.TestCase):
+    @staticmethod
+    def runs(p50s):
+        return [make_run(950, p) for p in p50s]
+
+    def test_within_target_when_overhead_small(self):
+        r = overhead(self.runs([540] * 10), self.runs([550] * 10), max_overhead_pct=5.0)
+        self.assertEqual(r["verdict"], "WITHIN TARGET")
+        self.assertAlmostEqual(r["overhead_pct_median"], 100 * 10 / 540, places=6)
+        self.assertTrue(r["resolvable"])
+
+    def test_over_target(self):
+        r = overhead(self.runs([500] * 10), self.runs([600] * 10), max_overhead_pct=5.0)
+        self.assertEqual(r["verdict"], "OVER TARGET")
+
+    def test_overlapping_runs_are_flagged_as_noise(self):
+        base = self.runs([500, 520, 540, 560, 580, 500, 520, 540, 560, 580])
+        test = self.runs([510, 530, 550, 570, 590, 510, 530, 550, 570, 590])
+        r = overhead(base, test)
+        self.assertFalse(r["resolvable"])
+
+    def test_inconclusive_with_too_few_runs(self):
+        r = overhead(self.runs([540] * 3), self.runs([540] * 3))
+        self.assertEqual(r["verdict"], "INCONCLUSIVE")
+
+    def test_inconclusive_when_mode_missing(self):
+        r = overhead(self.runs([540] * 10), [{"modes": {"none": {"p50": 1}}}] * 10)
+        self.assertEqual(r["verdict"], "INCONCLUSIVE")
+
+    def test_negative_overhead_is_within_target(self):
+        r = overhead(self.runs([600] * 10), self.runs([500] * 10))
+        self.assertEqual(r["verdict"], "WITHIN TARGET")
+        self.assertLess(r["overhead_pct_median"], 0)
+
+
+class RunCommandTests(unittest.TestCase):
+    def test_single_invocation_copies_formats_and_runs(self):
+        import run_bench
+        cmd = run_bench.run_cmd(500, ["-telemetry"], "x/bench-syscall")
+        self.assertEqual(cmd[0], "pintos")
+        self.assertEqual(cmd[cmd.index("-p") + 1], "x/bench-syscall")
+        self.assertEqual(cmd[cmd.index("-a") + 1], "bench-syscall")
+        tail = cmd[cmd.index("--") + 1:]
+        self.assertEqual(tail, ["-q", "-f", "-telemetry", "run", "bench-syscall 500"])
+
+    def test_no_kernel_args_by_default(self):
+        import run_bench
+        tail = run_bench.run_cmd(10)[run_bench.run_cmd(10).index("--") + 1:]
+        self.assertEqual(tail, ["-q", "-f", "run", "bench-syscall 10"])
 
 
 class CompareTests(unittest.TestCase):

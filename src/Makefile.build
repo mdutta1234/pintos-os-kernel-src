@@ -24,6 +24,7 @@ threads_SRC += threads/malloc.c		# Subpage allocator.
 
 threads_SRC += threads/cpp_hello.cpp	# First C++ file.
 threads_SRC += threads/kglue.cpp	# Turbo pools and telemetry ring.
+threads_SRC += threads/kbench.cpp	# Pool-vs-malloc self-benchmark.
 
 # Device driver code.
 devices_SRC  = devices/pit.c		# Programmable interrupt timer chip.
