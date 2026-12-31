@@ -19,6 +19,8 @@ kbench pool_cycle    p50 300 p90 320 p99 400 min 290 max 900
 kbench malloc_cycle  p50 500 p90 540 p99 700 min 480 max 1500
 kbench pool_burst    p50 310 p90 330 p99 410 min 300 max 950
 kbench malloc_burst  p50 520 p90 560 p99 720 min 500 max 1600
+kbench malloc_cycle_cold p50 9000 p90 9500 p99 12000 min 8800 max 20000
+kbench malloc_burst_cold p50 2000 p90 2100 p99 3000 min 1900 max 5000
 Powering off...
 """
 
@@ -34,6 +36,12 @@ class KbenchTests(unittest.TestCase):
         self.assertEqual(r["modes"]["pool_cycle"]["p50"], 300)
         self.assertEqual(r["modes"]["empty"]["max"], 40)
         self.assertEqual(check_kbench_sane(r), [])
+
+    def test_cold_rows_are_parsed_but_not_required(self):
+        r = parse_kbench_output(KBENCH)
+        self.assertEqual(r["modes"]["malloc_cycle_cold"]["p50"], 9000)
+        without = "\n".join(l for l in KBENCH.splitlines() if "_cold" not in l)
+        self.assertNotIn("malloc_cycle_cold", parse_kbench_output(without)["modes"])
 
     def test_missing_header_or_rows(self):
         with self.assertRaises(KbenchParseError):

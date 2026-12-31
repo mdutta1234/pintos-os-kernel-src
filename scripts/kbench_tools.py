@@ -5,9 +5,11 @@ The kernel prints
     kbench: 201 batches of 64 ops, TSC ticks per op, object size 48
     kbench empty         p50 12 p90 13 p99 20 min 11 max 40
     kbench pool_cycle    p50 300 p90 320 ...
-    kbench malloc_cycle  p50 500 ...
     kbench pool_burst    ...
+    kbench malloc_cycle  p50 500 ...     (heap kept warm: the main comparison)
     kbench malloc_burst  ...
+    kbench malloc_cycle_cold ...         (empty heap: a page is created and freed each time)
+    kbench malloc_burst_cold ...
 
 parse_kbench_output() returns {"batches", "ops", "modes": {name: {...}}} so
 that bench_tools.compare() can be used on the result directly:
@@ -22,6 +24,8 @@ _ROW = re.compile(
     r"\s+min\s+(?P<min>\d+)\s+max\s+(?P<max>\d+)\s*$"
 )
 PATTERNS = (("malloc_cycle", "pool_cycle"), ("malloc_burst", "pool_burst"))
+# Optional extra rows; reported, but not part of the pass/fail verdict.
+COLD_PATTERNS = (("malloc_cycle_cold", "pool_cycle"), ("malloc_burst_cold", "pool_burst"))
 
 
 class KbenchParseError(ValueError):

@@ -10,7 +10,10 @@ Or parse output you already captured:
     python3 scripts/run_kbench.py --from-file captured.txt --out results/kbench
 
 Hypothesis (written before measuring): the slab pool's p50 per operation is at
-least 20% below malloc's, for both the alloc/free cycle and the burst pattern.
+least 20% below malloc's, for both the alloc/free cycle and the burst pattern,
+with malloc measured on a warm heap.  The *_cold rows (empty heap, where malloc
+creates and frees a page each time) are printed as extra information and do not
+affect the exit status.
 Exit status: 0 both patterns pass, 1 a pattern fails, 2 inconclusive.
 """
 import argparse
@@ -22,7 +25,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bench_tools import compare  # noqa: E402
-from kbench_tools import PATTERNS, check_kbench_sane, parse_kbench_output  # noqa: E402
+from kbench_tools import COLD_PATTERNS, PATTERNS, check_kbench_sane, parse_kbench_output  # noqa: E402
 
 CMD = ["pintos", "--qemu", "--", "-q", "-kbench"]
 
@@ -66,6 +69,11 @@ def main():
                          min_runs=1 if args.from_file else 10)
         print(json.dumps(result, indent=2))
         worst = max(worst, {"PASS": 0, "FAIL": 1}.get(result["verdict"], 2))
+    print("--- extra information: malloc on an empty heap (not part of the verdict) ---")
+    for base, cand in COLD_PATTERNS:
+        result = compare(runs, baseline=base, candidate=cand, min_improvement_pct=args.target,
+                         min_runs=1 if args.from_file else 10)
+        print(json.dumps(result, indent=2))
     return worst
 
 

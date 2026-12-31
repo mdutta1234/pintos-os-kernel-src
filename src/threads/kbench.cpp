@@ -5,6 +5,13 @@
 // batches).  "empty" is the same loop with no allocation, so the cost of the
 // timing loop itself can be read off.  Under QEMU's software emulation the
 // absolute numbers say little; compare the rows with each other.
+//
+// Pintos' malloc hands a whole page back to the page allocator when its last
+// block is freed.  Measured on an otherwise empty heap, a "malloc one, free
+// one" loop therefore creates and destroys a page every time, which is a real
+// but unusual cost.  So malloc_* rows are measured with a ballast of live
+// blocks that keeps the pages alive (the common case in a running kernel),
+// and the *_cold rows are measured on an empty heap to show the other case.
 
 #include "threads/kglue.h"
 
@@ -27,8 +34,11 @@ constexpr unsigned kWarmup = 20;
 constexpr unsigned kOps = 64;      // also the number of live objects in "burst"
 constexpr size_t kObjSize = 48;    // about the size of struct page
 
+constexpr unsigned kBallast = 200;  // live blocks spread over several pages
+
 uint32_t g_samples[kBatches];
 void *g_slots[kOps];
+void *g_ballast[kBallast];
 
 inline uint32_t tsc () {
   uint32_t lo, hi;
@@ -76,6 +86,25 @@ void malloc_burst () {
   for (unsigned i = kOps; i > 0; i--) free (g_slots[i - 1]);
 }
 
+// Allocates kBallast blocks, then frees every other one.  Each page of the
+// heap keeps about half its blocks live, so no page is ever returned, and
+// there are plenty of free blocks to serve the benchmark loops.
+void ballast_up () {
+  for (unsigned i = 0; i < kBallast; i++) g_ballast[i] = malloc (kObjSize);
+  for (unsigned i = 0; i < kBallast; i += 2) {
+    free (g_ballast[i]);
+    g_ballast[i] = nullptr;
+  }
+}
+
+void ballast_down () {
+  for (unsigned i = 0; i < kBallast; i++)
+    if (g_ballast[i] != nullptr) {
+      free (g_ballast[i]);
+      g_ballast[i] = nullptr;
+    }
+}
+
 void measure (const char *name, void (*body) ()) {
   for (unsigned i = 0; i < kWarmup; i++) body ();
   for (unsigned b = 0; b < kBatches; b++) {
@@ -97,7 +126,14 @@ extern "C" void kbench_run (void) {
           kBatches, kOps, static_cast<unsigned> (kObjSize));
   measure ("empty", empty_body);
   measure ("pool_cycle", pool_cycle);
-  measure ("malloc_cycle", malloc_cycle);
   measure ("pool_burst", pool_burst);
+
+  ballast_up ();                       // malloc with its pages kept alive
+  measure ("malloc_cycle", malloc_cycle);
   measure ("malloc_burst", malloc_burst);
+  ballast_down ();
+
+  // Empty heap: every cycle creates and destroys a page.
+  measure ("malloc_cycle_cold", malloc_cycle);
+  measure ("malloc_burst_cold", malloc_burst);
 }

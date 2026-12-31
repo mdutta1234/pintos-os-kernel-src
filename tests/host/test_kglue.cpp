@@ -245,7 +245,8 @@ TEST(kbench_prints_every_row_in_the_documented_format) {
   while ((n = fread(buf, 1, sizeof buf, tmp)) > 0) out.append(buf, n);
   fclose(tmp);
   CHECK(out.find("kbench: 201 batches of 64 ops") != std::string::npos);
-  for (const char* row : {"empty", "pool_cycle", "malloc_cycle", "pool_burst", "malloc_burst"}) {
+  for (const char* row : {"empty", "pool_cycle", "pool_burst", "malloc_cycle", "malloc_burst",
+                          "malloc_cycle_cold", "malloc_burst_cold"}) {
     size_t p = out.find(std::string("kbench ") + row);
     CHECK(p != std::string::npos);
     if (p == std::string::npos) continue;
