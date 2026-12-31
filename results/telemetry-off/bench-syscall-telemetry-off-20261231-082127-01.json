@@ -1,0 +1,43 @@
+{
+  "samples": 10000,
+  "warmup": 1000,
+  "modes": {
+    "none": {
+      "min": 63,
+      "p50": 75,
+      "p90": 79,
+      "p99": 85,
+      "p99.9": 133,
+      "max": 15370
+    },
+    "int0x30": {
+      "min": 3591,
+      "p50": 3805,
+      "p90": 4453,
+      "p99": 7905,
+      "p99.9": 45592,
+      "max": 319902
+    },
+    "sysenter": {
+      "min": 3022,
+      "p50": 3284,
+      "p90": 3639,
+      "p99": 6806,
+      "p99.9": 41719,
+      "max": 332727
+    }
+  },
+  "unsupported": [],
+  "environment": {
+    "date": "2026-12-31T08:21:27",
+    "host": "Linux-6.6.87.1-microsoft-standard-WSL2-x86_64-with-Ubuntu-18.04-bionic",
+    "cpu_count": 8,
+    "git_commit": "b905b78feafeb77da359411eca035987d0342fa5",
+    "qemu": [
+      "QEMU emulator version 2.11.1(Debian 1:2.11+dfsg-1ubuntu7.39)"
+    ],
+    "kvm_available": false
+  },
+  "kernel_args": [],
+  "problems": []
+}
